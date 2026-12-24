@@ -299,3 +299,30 @@
 1. **Size-neutral recombination completely eliminated the bloat extinction (`minN: 0 → 281` on `s202`, `195` on `s101`),** keeping body sizes crisp (`3.1–4.7` cells) while preserving rich multi-organ radiations (`3G1M1A(2H)`, `3G1M1J1B(2H)`, `2G2M1A(3H)`, `2G1M2E(1H)`).
 2. **Genuine multi-regime ecology & sustained late adaptation:** `s101` locked into a high-speed `2H` pelagic Red-Queen arms race (`AH2 = 87–91%`, `4/10` directional shifts, armored `2H` grazers breaking out at `1.0M–1.2M` and brained `2H` predators surging to `25%` at `1.8M`), while `s202` cycled through a massive `N = 1,440` coral-reef + deep-chemistry boom (`C3+ = 21%`, `Rf = 44%`, `ARM = 39%`, `3H` armored builders), a predator-driven collapse at `1.2M`, and a full secondary reef/armor rebound (`ARM = 24%`, `BRN = 8%`) with **strictly positive late time-shift spans across all horizons (`2M vs 0k..1600k`)**.
 3. **Honest pure-RFT `CELL_FIN` stayed rare (`0–2%`):** Without artificial lift, a fin only yields net propulsion when placed cleanly behind the rear swimming segment (`angle ≈ 0`); random attachment angles elsewhere add wetted drag/mass/upkeep, and Hox-duplicated `2H` spines (`195 px`) already outrun `1H+1F` (`185 px`). Fins remain a clean, exploit-free part of the body-plan repertoire that may see stronger selection under heavier currents (e.g., Super-Storm shocks) or lower fin upkeep/drag.
+
+---
+
+## 13. Engine v5.2 First 4,000,000-Step Continuation Benchmark (`t = 2M → 4M`, Seeds `101` & `202`)
+
+**Protocol:** Resumed the saved v5.2 `t = 2,000,000` snapshots (`snapshots/bench2m_v52_s{101,202}_t2000k.emb`, `R1 S0 B1`) for an additional `2,000,000` steps (`t = 4,000,000`, `4,349–4,561` generations) to test whether open-ended adaptation continues or plateaus past `2M` steps in a stationary environment.  
+**Resumable v3 Snapshots Saved at `t = 4,000,000`:**
+- `snapshots/bench4m_v52_s101_t4000k.emb`
+- `snapshots/bench4m_v52_s202_t4000k.emb`
+
+### Results Summary (`t = 2,000k → 4,000k`)
+| Metric (`2M → 4M`) | `s101` (v5.2 `2M → 4M`) | `s202` (v5.2 `2M → 4M`) |
+|---|---:|---:|
+| Final Generation `MaxG` / Births / Kills | `4,561` / `2.34M` / `1.65M` | `4,349` / `2.96M` / `1.77M` |
+| Worst Crash Trough (`minN_trough`) | **`167`** (zero crashes over 4M!) | **`337`** (rock-solid over 4M!) |
+| Body Plan Basin (`AH2%` vs `AH1%`) | Locked **`AH2 = 84–94%`** (all 4M!) | Locked **`AH1 = 82–90%`** (`AH2 = 1–4%`) |
+| Peak `ARM%` / `EYE%` / `FIN%` | `19%` / `8%` / **`16%`** (`3.6M`: `1G1M2J1A1F(2H)`) | **`26%`** / `12%` (`3.0M`: `1G1M2E1J`) / `3%` |
+| Notable Late Clades (`2M → 4M`) | `4G1M(2H):33%`, **`1G1M3J1A(2H):17%`**, **`1G1M2J1A1F(2H):9%`** | `2G1M(1H):50%`, `1G1M1A(1H):22%`, `1G1M2E1J(1H):9%` |
+| Adjacent `200k` Shifts (`dir / coex / rev`) | `1 / 0 / 3` (Red-Queen cycling) | `2 / 0 / 1` (incumbent lock-in) |
+| Long Span `4M vs 2M` / `4M vs 3.2M` | `+0.145` / `+0.058` (`s_ij = +0.506`) | `-0.113` / `-0.037` |
+| Knockouts at `t = 4M` (`SELF / REC / EYE / BRN`) | `-0.082 / +0.004 / n/a / n/a` | **`-0.018 / +0.099 / +0.186 / +0.092`** (all 3 `+`!) |
+| Exact Energy Ledger `rel\|dE\|` (4M total!) | **`9.97 × 10⁻¹⁰`** | **`5.59 × 10⁻¹⁰`** |
+
+### Key Conclusions
+1. **First organic pure-RFT `CELL_FIN` breakout (`s101`, `t = 3.6M`):** Finned armored dual-jaw `2H` apex predators (**`1G1M2J1A1F(2H): 9%`**, `FIN = 16%` with compact evolved hydrofoils `span = 1.5, stiff = 3.8`) emerged completely organically without any fake lift, alongside triple-jaw armored hunters (`1G1M3J1A(2H): 17%`) and 5-cell `4G1M(2H): 33%` mega-grazers.
+2. **All three causal knockouts simultaneously positive at `t = 4,000,000` (`s202`):** `s_rec = +0.099`, `s_eye_ko = +0.186`, `s_brn_ko = +0.092` against a dead-center `s_self = -0.018`, with `minN = 337` and `rel|dE| = 5.59 × 10⁻¹⁰` across 4 million steps.
+3. **Clear stationary-environment plateau between `2M` and `4M`:** Both seeds exhibited persistent historical contingency (`s101` locked in `2H` pelagic vs. `s202` locked in `1H` reef-grazer basins) and settled into Red-Queen cycling (`dir = 1–2/10`, `4M vs 2M = +0.145 / -0.113`) rather than unbounded directional climb — directly motivating **v5.3 Selective Environmental Shocks (`V5_SHOCKS`)**, **Creature-Emitted Toxins & Aposematism (`V5_TOXIN`)**, and active predatory/locomotor costs to break late-stage incumbent lock-in.

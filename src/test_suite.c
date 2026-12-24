@@ -320,6 +320,11 @@ static int test7_v5_modules(void) {
             memset(g.w_out, 0, sizeof(g.w_out));
             memset(g.b_out, 0, sizeof(g.b_out));
             g.b_out[0] = 2.0f; g.b_out[1] = 2.0f;
+        } else {
+            // Legacy v5.0 V5_STRETCH phase-matched CPG oscillator
+            g.tau[0] = 0.65f; g.tau[1] = 0.65f;
+            g.w_rec[0][0] =  1.1f; g.w_rec[0][1] =  2.6f;
+            g.w_rec[1][0] = -2.6f; g.w_rec[1][1] =  1.1f;
         }
         int sl = world_spawn_org(w, &g, 320.0f, 320.0f, 0.0f, 500.0, 0, 0, 0, true);
         float px = w->cells[w->orgs[sl].cell_ids[0]].x;
@@ -450,7 +455,7 @@ static int test8_toxins_and_venom(void) {
     em.n_nodes = 2;
     em.nodes[0] = (BlueprintNode){ -1, CELL_GUT,   0, 0, 1, 0.0f, 9.0f };
     em.nodes[1] = (BlueprintNode){  0, CELL_TOXIN, 0, 0x0Fu, 6, 3.14159f, 9.0f };
-    em.n_hidden = 1; em.tau[0] = 1.0f; em.b_out[5] = 3.0f; em.surface_tag = 0x0Fu; em.theta_rep = 9999.0f;
+    em.n_hidden = 1; em.tau[0] = 1.0f; em.b_out[4] = 3.0f; em.surface_tag = 0x0Fu; em.theta_rep = 9999.0f;
 
     Genome kin = {0}, foreign = {0};
     kin.n_nodes = 1;     kin.nodes[0]     = (BlueprintNode){ -1, CELL_GUT, 0, 0, 1, 0.0f, 9.0f };
@@ -475,7 +480,7 @@ static int test8_toxins_and_venom(void) {
     double loss_kin = ek0 - w->orgs[sk].E;
     double loss_for = ef0 - w->orgs[sf].E;
     // Stop emission and verify fast decay back toward 0 -> Heat H with exact conservation!
-    w->orgs[se].g.b_out[5] = -3.0f;
+    w->orgs[se].g.b_out[4] = -3.0f;
     for (int t = 0; t < 160; t++) world_step(w);
     double end_tox_e = world_energy_toxin(w);
     double err_plume = world_ledger_error(w);
@@ -653,6 +658,111 @@ static int test9_environmental_shocks(void) {
     return pass;
 }
 
+// =========================================================================
+// TEST 10: v6 Arm U+ Pure-Physics Locomotion (CILIA + Galerkin RFT + Jaw Cost)
+// =========================================================================
+static double run_v6_swim_probe(const Genome *g_in, float dt_val, int steps, double *out_err) {
+    WorldConfig cfg = world_default_config(ECO_E1, 10010u);
+    cfg.inflow_rho = 0;
+    cfg.dt = dt_val;
+    cfg.sw_v5_flags = V6_PURE_RFT;
+    World *w = world_create(&cfg);
+    memset(w->chem, 0, sizeof(w->chem));
+    w->ledger.initial_energy = 0.0;
+    Genome g = *g_in;
+    g.theta_rep = 9999.0f;
+    int sl = world_spawn_org(w, &g, 320.0f, 320.0f, 0.0f, 500.0, 0, 0, 0, true);
+    float px = w->cells[w->orgs[sl].cell_ids[0]].x;
+    double dx_tot = 0.0;
+    for (int t = 0; t < steps; t++) {
+        world_step(w);
+        float cx = w->cells[w->orgs[sl].cell_ids[0]].x;
+        float dx = cx - px;
+        if (dx >  320.0f) dx -= 640.0f;
+        if (dx < -320.0f) dx += 640.0f;
+        dx_tot += (double)dx;
+        px = cx;
+    }
+    if (out_err) *out_err = world_ledger_error(w);
+    world_destroy(w);
+    return dx_tot;
+}
+
+static int test10_v6_pure_rft_and_jaw_cost(void) {
+    printf("\n[TEST 10] v6 Arm U+ Pure-Physics Locomotion (CILIA + Galerkin RFT + dt/2 + Jaw Cost)\n");
+    double max_err = 0.0, e = 0.0;
+
+    // 10a: u = 0 zero-drive stillness on 2H swimmer
+    Genome g_still = genome_founder_swimmer(NULL);
+    memset(g_still.w_out, 0, sizeof(g_still.w_out));
+    memset(g_still.b_out, 0, sizeof(g_still.b_out));
+    double d_still = fabs(run_v6_swim_probe(&g_still, 0.12f, 500, &e));
+    if (e > max_err) max_err = e;
+
+    // 10b: Scallop Theorem on symmetric 1H [G-M-G] under oscillating drive
+    Genome g_1h = genome_founder_swimmer(NULL);
+    g_1h.n_nodes = 3;
+    g_1h.nodes[0] = (BlueprintNode){ -1, CELL_GUT,    0, 0, 1, 0.0f, 9.0f };
+    g_1h.nodes[1] = (BlueprintNode){  0, CELL_MUSCLE, 0, 0, 1, 3.14159265f, 9.0f };
+    g_1h.nodes[2] = (BlueprintNode){  1, CELL_GUT,    0, 0, 1, 0.0f, 9.0f };
+    double d_1h = fabs(run_v6_swim_probe(&g_1h, 0.12f, 800, &e));
+    if (e > max_err) max_err = e;
+
+    // 10c: Slip-limited CELL_CILIA 1G1C vs 1G4C stacking cap + dt/2 convergence
+    Genome g_cil = genome_founder_protocell(NULL);
+    g_cil.n_nodes = 2;
+    g_cil.nodes[1] = (BlueprintNode){ 0, CELL_CILIA, 0, 0, 1, 3.14159265f, 9.0f };
+    g_cil.b_out[6] = 3.0f;
+    double d_cil1 = run_v6_swim_probe(&g_cil, 0.15f, 800, &e);
+    if (e > max_err) max_err = e;
+    double d_cil1_half = run_v6_swim_probe(&g_cil, 0.075f, 1600, &e);
+    if (e > max_err) max_err = e;
+    Genome g_cil4 = g_cil;
+    g_cil4.n_nodes = 5;
+    for (int k = 2; k < 5; k++) g_cil4.nodes[k] = (BlueprintNode){ 0, CELL_CILIA, 0, 0, 1, 3.14159265f, 9.0f };
+    double d_cil4 = run_v6_swim_probe(&g_cil4, 0.15f, 800, &e);
+    if (e > max_err) max_err = e;
+
+    // 10d: 2H pure-RFT swimmer (4-cell GMMG) dt/2 convergence & beats cilia cleanly (Reynolds crossover!)
+    Genome g_2h = genome_founder_swimmer(NULL);
+    g_2h.n_nodes = 4;
+    double d_2h_a = run_v6_swim_probe(&g_2h, 0.15f, 800, &e);
+    if (e > max_err) max_err = e;
+    double d_2h_b = run_v6_swim_probe(&g_2h, 0.075f, 1600, &e);
+    if (e > max_err) max_err = e;
+    double dt2_err = fabs(d_2h_a - d_2h_b) / (fabs(d_2h_b) + 1e-6);
+
+    // 10e: Active jaw-clamping metabolic cost (out[3]=+1 costs significantly more E than out[3]=-1 in empty water!)
+    double e_closed = 0.0, e_open = 0.0;
+    for (int open = 0; open < 2; open++) {
+        WorldConfig cj = world_default_config(ECO_E2, 10020u);
+        cj.inflow_rho = 0; cj.sw_v5_flags = V6_PURE_RFT;
+        World *wj = world_create(&cj);
+        memset(wj->chem, 0, sizeof(wj->chem));
+        wj->ledger.initial_energy = 0.0;
+        Genome gj = genome_founder_protocell(NULL);
+        gj.n_nodes = 2;
+        gj.nodes[1] = (BlueprintNode){ 0, CELL_JAW, 0, 0, 4, 0.0f, 9.0f };
+        gj.b_out[3] = open ? 4.0f : -4.0f;
+        gj.theta_rep = 9999.0f;
+        int sl = world_spawn_org(wj, &gj, 320.0f, 320.0f, 0.0f, 200.0, 0, 0, 0, true);
+        for (int t = 0; t < 400; t++) world_step(wj);
+        if (open) e_open = wj->orgs[sl].E; else e_closed = wj->orgs[sl].E;
+        double je = world_ledger_error(wj);
+        if (je > max_err) max_err = je;
+        world_destroy(wj);
+    }
+
+    int pass = (d_still < 1e-4 && d_1h < 2.0 &&
+                d_cil1 > 35.0 && d_cil1 < 85.0 && fabs(d_cil1 - d_cil1_half) / d_cil1_half < 0.02 &&
+                d_cil4 < 80.0 && d_2h_a > d_cil1 * 2.5 && dt2_err < 0.05 &&
+                (e_closed - e_open) > 4.0 && max_err < 1e-8);
+    printf("  u=0:%.1e | 1H_scal=%.2f | 1G1C=%.1f(4C=%.1f) | 2H_RFT=%.1f vs %.1f (dt/2=%.2f%%) | jaw_dE=%.2f | |dE|=%.1e | %s\n",
+           d_still, d_1h, d_cil1, d_cil4, d_2h_a, d_2h_b, 100.0 * dt2_err,
+           e_closed - e_open, max_err, pass ? "PASS" : "FAIL");
+    return pass;
+}
+
 int main(void) {
     int p1 = test1_energy_ledger();
     int p2 = test2_physical_swimming();
@@ -663,6 +773,7 @@ int main(void) {
     int p7 = test7_v5_modules();
     int p8 = test8_toxins_and_venom();
     int p9 = test9_environmental_shocks();
-    printf("\n=== EMBODIED-ALIFE UNIT TEST SUMMARY: %d/9 PASSED ===\n", p1 + p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9);
-    return (p1 && p2 && p3 && p4 && p5 && p6 && p7 && p8 && p9) ? 0 : 1;
+    int p10 = test10_v6_pure_rft_and_jaw_cost();
+    printf("\n=== EMBODIED-ALIFE UNIT TEST SUMMARY: %d/10 PASSED ===\n", p1 + p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9 + p10);
+    return (p1 && p2 && p3 && p4 && p5 && p6 && p7 && p8 && p9 && p10) ? 0 : 1;
 }

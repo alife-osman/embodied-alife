@@ -7,9 +7,8 @@
 - [x] **Fix `CELL_BRAIN`/`CELL_EYE` passive tail-splint keel & Euler spring-resonance exploits + add evolvable pure-RFT Stabilizer/Fin cell (`CELL_FIN`, v5.1–v5.2):**
   - Softened `CELL_EYE`/`CELL_BRAIN` passive hinge stiffness (`175 → 10`) & internal self-repulsion (`5.5 → 0.6`), plus CFL-stable mass-scaled spring stiffness & damping (`2B = 86 < 1H = 93`; `1G2B(0H)` resonance `117.4 → 3.6 px`).
   - Replaced artificial fin lift with **100% purely dissipative local-chord RFT drag** + CFL-stable viscoelastic fin-hinge damping and evolvable `(span 1..8, stiffness 1..8)` (`1H < 1H+F < 2H < 2H+F`, zero exploits; `7/7` tests PASS).
-- [ ] **Replace `myo_w` + `k_scull` scaffolding with pure-physics emergent locomotion** (v5 Option A local stretch-reflex currently under test in overnight `2×2×2` factorial; next step: remove `k_scull` completely or test Option B):
-  - **Option A — Local proprioceptive stretch-reflex (C. elegans / leech style):** Give each `CELL_MUSCLE` a local stretch-triggered contraction/recovery state so tonic neural drive `u` causes adjacent muscles to mechanically stretch each other through the springs and self-organize a traveling wave under pure Newton-3rd-law anisotropic drag (zero `k_scull`, zero `myo_w`, zero global `sin(0.15·t)` clock), while allowing the CTRNN brain to steer or override the gait directly.
-  - **Option B — Separate `CELL_CILIA` (flagellum) from pure-RFT `CELL_MUSCLE`:** Let single-celled / early multicellular organisms evolve autonomous beating cilia first, and then evolve pure Newton-3rd-law undulatory muscles + neural CPGs on top of already-motile bodies.
+- [x] **Replace `myo_w` + `k_scull` scaffolding with pure-physics emergent locomotion (`Arm U+` / v6 `V6_PURE_RFT`):**
+  - Strang-split symmetric implicit Galerkin slender-rod RFT (`g_par = 0.010, g_perp = 8.0`, 2 internal substeps, zero `k_scull`, zero `myo_w`, zero global clock), unclipped CFL-safe viscoelastic hinges (`k = 80/65`), slip-limited low-Re `CELL_CILIA` (`v_max = 0.65`, 1-mutation motility ramp from `1G`, clean Reynolds crossover), additive zero-tax stretch-reflex + proprioceptive `sens[0]` closed-loop CTRNN CPGs, plus active jaw-clamping metabolic & drag cost on `out[3]`.
 
 ## Interactions & Behavioral Coevolution (Future)
 - [x] **Selective Environmental Shocks / Catastrophes (Punctuated Equilibrium, v5.3 `V5_SHOCKS`):**
@@ -33,6 +32,6 @@
 ## Experiments & Analysis
 - [x] **2M-step headless benchmarks (v3, v4, v4.1, v4.2 reefs/atolls, radial/seg)** with time-shift matrices, functional knockouts (`EYE`, `BRAIN`, `REC`), reflex-vs-CPG telemetry, and resumable `.emb` snapshots (see `BENCHMARK_2M.md`).
 - [x] **Overnight v5 `2×2×2` Full Factorial (`32M` steps, `REPORT_V5_FACTORIAL.md`)** + v5.1 size-neutral recombination & `CELL_FIN` default build.
-- [ ] **4M-step continuation benchmark:** Resume saved `t = 2M` snapshots to `4M` steps.
+- [x] **4M-step continuation benchmark:** Resumed v5.2 `t = 2M` snapshots (`s101`, `s202`) to `4M` steps (`BENCHMARK_2M.md` Section 13; `rel|dE| < 1e-9`, organic `FIN = 16%` `1G1M2J1A1F(2H)` breakout, all 3 knockouts `+` at `4M` on `s202`, and clear stationary-world Red-Queen plateau motivating v5.3 Shocks & Toxins).
 - [x] **Save / Load world state snapshots** (`world_save` / `world_load`, `/api/save` & `/api/load` in `c_server.c`, Save/Load UI in `web/c_viewer.html`, and `[save_path]`/`[resume_path]` in `bench_1m.c`).
 - [x] **Selectable RNG seed (CLI + Viewer UI)** (`./run_c_viewer.sh --seed <N>`, startup banner seed printout, and Seed/Replay UI in `web/c_viewer.html`).

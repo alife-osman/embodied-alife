@@ -87,8 +87,9 @@ WASM_EXPORT void wasm_config(const char *key, double val) {
     else if (strcmp(key, "recomb") == 0)  { if (iv) c->sw_v5_flags |= V5_RECOMB;  else c->sw_v5_flags &= (uint8_t)~V5_RECOMB; }
     else if (strcmp(key, "stretch") == 0) { if (iv) c->sw_v5_flags |= V5_STRETCH; else c->sw_v5_flags &= (uint8_t)~V5_STRETCH; }
     else if (strcmp(key, "biomes") == 0)  { if (iv) c->sw_v5_flags |= V5_BIOMES;  else c->sw_v5_flags &= (uint8_t)~V5_BIOMES; }
-    else if (strcmp(key, "toxin") == 0)   { if (iv) c->sw_v5_flags |= V5_TOXIN;   else c->sw_v5_flags &= (uint8_t)~V5_TOXIN; }
-    else if (strcmp(key, "shocks") == 0)  { if (iv) c->sw_v5_flags |= V5_SHOCKS;  else c->sw_v5_flags &= (uint8_t)~V5_SHOCKS; }
+    else if (strcmp(key, "toxin") == 0)   { if (iv) c->sw_v5_flags |= V5_TOXIN;    else c->sw_v5_flags &= (uint8_t)~V5_TOXIN; }
+    else if (strcmp(key, "shocks") == 0)  { if (iv) c->sw_v5_flags |= V5_SHOCKS;   else c->sw_v5_flags &= (uint8_t)~V5_SHOCKS; }
+    else if (strcmp(key, "purerft") == 0) { if (iv) c->sw_v5_flags |= V6_PURE_RFT; else c->sw_v5_flags &= (uint8_t)~V6_PURE_RFT; }
     else if (strcmp(key, "alpha") == 0)   c->sw_alloc_alpha   = (float)val;
     else if (strcmp(key, "inflow") == 0)  c->sw_inflow_mode   = iv;
     else if (strcmp(key, "mu") == 0)      c->sw_C1_mu         = (float)val;
@@ -142,7 +143,7 @@ WASM_EXPORT const char *wasm_load_file(const char *path) {
     snprintf(g_info_json, sizeof(g_info_json),
              "{\"ok\":true,\"step\":%d,\"seed\":%u,\"scale\":%d,\"inflow\":%d,\"alpha\":%.2f,\"mu\":%.3f,"
              "\"a2\":%d,\"b1\":%d,\"b2\":%d,\"b3\":%d,\"gated\":%d,\"niche\":%d,"
-             "\"recomb\":%d,\"stretch\":%d,\"biomes\":%d,\"toxin\":%d,\"shocks\":%d}",
+             "\"recomb\":%d,\"stretch\":%d,\"biomes\":%d,\"toxin\":%d,\"shocks\":%d,\"purerft\":%d}",
              nw->step_count, nw->cfg.seed, g_scale, nw->cfg.sw_inflow_mode, nw->cfg.sw_alloc_alpha, nw->cfg.sw_C1_mu,
              nw->cfg.sw_A2_expandable ? 1 : 0, nw->cfg.sw_B1_predation ? 1 : 0,
              nw->cfg.sw_B2_depletable ? 1 : 0, nw->cfg.sw_B3_crossfeed ? 1 : 0,
@@ -151,6 +152,7 @@ WASM_EXPORT const char *wasm_load_file(const char *path) {
              (nw->cfg.sw_v5_flags & V5_STRETCH) ? 1 : 0,
              (nw->cfg.sw_v5_flags & V5_BIOMES) ? 1 : 0,
              (nw->cfg.sw_v5_flags & V5_TOXIN) ? 1 : 0,
-             (nw->cfg.sw_v5_flags & V5_SHOCKS) ? 1 : 0);
+             (nw->cfg.sw_v5_flags & V5_SHOCKS) ? 1 : 0,
+             (nw->cfg.sw_v5_flags & V6_PURE_RFT) ? 1 : 0);
     return g_info_json;
 }

@@ -94,7 +94,7 @@ WorldConfig world_default_config(EcologyMode eco, unsigned int seed) {
     c.sw_inflow_mode   = 0;
     c.sw_gated_eyes    = true;
     c.sw_niche_struct  = true;
-    c.sw_v5_flags      = V5_RECOMB | V5_BIOMES | V5_TOXIN | V5_SHOCKS;
+    c.sw_v5_flags      = V5_RECOMB | V5_BIOMES | V5_TOXIN | V5_SHOCKS | V6_PURE_RFT;
 
     c.inflow_rho       = 1;
     c.inflow_interval  = (eco >= ECO_E1) ? 32 : 44;
@@ -129,10 +129,10 @@ static void init_oscillator_ctrnn(Genome *g, unsigned int *rng) {
     memset(g->b_out, 0, sizeof(g->b_out));
     for (int i = 0; i < MAX_HIDDEN; i++) g->tau[i] = 1.6f;
 
-    // 2-neuron sinusoidal Hopf CPG oscillator on hidden units (0, 1) -> fast head-first (+x) RFT swimming wave!
-    g->tau[0] = 0.65f; g->tau[1] = 0.65f;
-    g->w_rec[0][0] =  1.1f; g->w_rec[0][1] =  2.6f;
-    g->w_rec[1][0] = -2.6f; g->w_rec[1][1] =  1.1f;
+    // 2-neuron sinusoidal Hopf CPG oscillator on hidden units (0, 1): h[0] leads h[1] by +90 deg -> head-to-tail (+x) RFT swimming wave!
+    g->tau[0] = 0.92f; g->tau[1] = 0.92f;
+    g->w_rec[0][0] =  1.45f; g->w_rec[0][1] = -2.35f;
+    g->w_rec[1][0] =  2.35f; g->w_rec[1][1] =  1.45f;
     // Hidden 2: Stereo EYE wisp-vision steering neuron (tag_L - tag_R -> steer toward blooming wisps!)
     g->tau[2] = 0.8f;
     g->w_in[2][4] =  2.8f; // tag_L (wisp glow left)
@@ -275,6 +275,7 @@ static inline double cell_type_mass_val(int8_t type, uint8_t param_a) {
     if (type == CELL_EYE)   return 0.22;
     if (type == CELL_BRAIN) return 0.25;
     if (type == CELL_TOXIN) return 0.30;
+    if (type == CELL_CILIA) return 0.65;
     return 1.0;
 }
 
@@ -334,7 +335,8 @@ static bool org_grow_next_cell(World *w, int oi, bool free_growth) {
         c->radius = (bn->type == CELL_ARMOR) ? 4.4f
                   : (bn->type == CELL_EYE)   ? 2.4f
                   : (bn->type == CELL_BRAIN) ? 2.8f
-                  : (bn->type == CELL_TOXIN) ? 2.8f : 4.0f;
+                  : (bn->type == CELL_TOXIN) ? 2.8f
+                  : (bn->type == CELL_CILIA) ? 3.4f : 4.0f;
     }
     c->mass    = (float)cell_type_mass_val(bn->type, bn->param_a);
 
@@ -390,8 +392,9 @@ static bool org_grow_next_cell(World *w, int oi, bool free_growth) {
             float bk = (want_side == 0) ? 16.0f : 9.0f;
             o->bonds[o->n_bonds++] = (Bond){ p_local, local_idx, rlen, bk, mout };
         }
-        // Wire angular hinge along any chain (gp_local -- p_local -- local_idx) where p_local > 0
-        // (avoids asymmetric cross-wiring of left/right root eyes to the spine!)
+        // Wire angular hinge along any chain (gp_local -- p_local -- local_idx) where p_local > 0,
+        // OR root-spanning spine hinge (other_child -- 0 -- local_idx) under V6_PURE_RFT!
+        bool pure_rft = (w->cfg.sw_v5_flags & V6_PURE_RFT) != 0;
         if (o->n_hinges < MAX_HINGES && p_local > 0) {
             for (int bi = 0; bi < o->n_bonds - 1; bi++) {
                 if (o->bonds[bi].b == p_local) {
@@ -406,28 +409,55 @@ static bool org_grow_next_cell(World *w, int oi, bool free_growth) {
                         float dot   = -(r1x * r2x + r1y * r2y);
                         float rest_phi = atan2f(cross, dot);
                         int hm = -1;
-                        // Only real structural propulsive cells (GUT/MUSCLE/ARMOR/JAW) form active swimming hinges!
-                        // Sensory EYE, neural BRAIN, and passive keel FIN cells never hijack active muscle hinges (hm = -1).
-                        // Furthermore, EYE/BRAIN mounts stay soft (k=12) so brain cells can never form rigid tail-splint keels,
-                        // whereas dedicated CELL_FIN cartilage keeps stiff stabilizing keel mounting (k=120)!
                         bool has_soft_organ = (gp->type == CELL_EYE || gp->type == CELL_BRAIN || gp->type == CELL_TOXIN ||
                                                pcell->type == CELL_EYE || pcell->type == CELL_BRAIN || pcell->type == CELL_TOXIN ||
                                                c->type == CELL_EYE || c->type == CELL_BRAIN || c->type == CELL_TOXIN);
-                        bool has_fin = (gp->type == CELL_FIN || pcell->type == CELL_FIN || c->type == CELL_FIN);
-                        if (!has_soft_organ && !has_fin) {
-                            if (pcell->type == CELL_MUSCLE) hm = pcell->param_a % MAX_OUTS;
-                            else if (c->type == CELL_MUSCLE) hm = c->param_a % MAX_OUTS;
-                            else if (gp->type == CELL_MUSCLE) hm = gp->param_a % MAX_OUTS;
+                        bool has_fin   = (gp->type == CELL_FIN || pcell->type == CELL_FIN || c->type == CELL_FIN);
+                        bool has_cilia = (gp->type == CELL_CILIA || pcell->type == CELL_CILIA || c->type == CELL_CILIA);
+                        if (!has_soft_organ && !has_fin && !has_cilia) {
+                            if (pcell->type == CELL_MUSCLE) hm = pcell->param_a % 3;
+                            else if (c->type == CELL_MUSCLE) hm = c->param_a % 3;
+                            else if (gp->type == CELL_MUSCLE) hm = gp->param_a % 3;
                         }
                         float fin_stiff = 24.0f;
                         if (has_fin) {
                             uint8_t fb = (c->type == CELL_FIN) ? c->param_b : (pcell->type == CELL_FIN ? pcell->param_b : gp->param_b);
                             int st = (fb < 1) ? 3 : (fb > 8 ? 8 : (int)fb);
-                            fin_stiff = 5.0f + 1.65f * (float)(st - 1) * (float)(st - 1) + 4.0f * (float)(st - 1); // Evolvable cartilage rigidity: 5 (floppy ribbon) .. 114 (rigid keel)
+                            fin_stiff = 5.0f + 1.65f * (float)(st - 1) * (float)(st - 1) + 4.0f * (float)(st - 1);
                         }
-                        float h_stiff = has_soft_organ ? 10.0f : (has_fin ? fin_stiff : 175.0f);
+                        float struct_k = pure_rft ? (hm >= 0 ? 80.0f : 65.0f) : 175.0f;
+                        float h_stiff = has_soft_organ ? 10.0f : (has_cilia ? 20.0f : (has_fin ? fin_stiff : struct_k));
                         o->hinges[o->n_hinges++] = (Hinge){ gp_local, p_local, local_idx, rest_phi, h_stiff, hm };
                     }
+                    break;
+                }
+            }
+        } else if (pure_rft && o->n_hinges < MAX_HINGES && p_local == 0 && want_side == 0 &&
+                   c->type != CELL_EYE && c->type != CELL_BRAIN && c->type != CELL_TOXIN &&
+                   c->type != CELL_FIN && c->type != CELL_CILIA) {
+            float dx_n = wrap_delta(c->x - pcell->x, w->cfg.W);
+            float dy_n = wrap_delta(c->y - pcell->y, w->cfg.W);
+            float ln = sqrtf(dx_n*dx_n + dy_n*dy_n) + 1e-5f;
+            for (int bi = 0; bi < o->n_bonds - 1; bi++) {
+                if (o->bonds[bi].a != 0) continue;
+                int ol = o->bonds[bi].b;
+                if (ol == local_idx) continue;
+                PhysCell *oc = &w->cells[o->cell_ids[ol]];
+                if (oc->side != 0 || oc->type == CELL_EYE || oc->type == CELL_BRAIN ||
+                    oc->type == CELL_TOXIN || oc->type == CELL_FIN || oc->type == CELL_CILIA) continue;
+                float dx_o = wrap_delta(oc->x - pcell->x, w->cfg.W);
+                float dy_o = wrap_delta(oc->y - pcell->y, w->cfg.W);
+                float lo = sqrtf(dx_o*dx_o + dy_o*dy_o) + 1e-5f;
+                float cos_op = (dx_n * dx_o + dy_n * dy_o) / (ln * lo);
+                if (cos_op < -0.25f) {
+                    float cross = -(dx_o * dy_n - dy_o * dx_n);
+                    float dot   = -(dx_o * dx_n + dy_o * dy_n);
+                    float rest_phi = atan2f(cross, dot);
+                    int hm = -1;
+                    if (pcell->type == CELL_MUSCLE) hm = pcell->param_a % 3;
+                    else if (c->type == CELL_MUSCLE) hm = c->param_a % 3;
+                    else if (oc->type == CELL_MUSCLE) hm = oc->param_a % 3;
+                    o->hinges[o->n_hinges++] = (Hinge){ ol, 0, local_idx, rest_phi, hm >= 0 ? 80.0f : 65.0f, hm };
                     break;
                 }
             }
@@ -1206,21 +1236,29 @@ static void mutate_genome(World *w, Genome *g) {
     // Decoupled structural exploration (~1.8x faster body-plan innovation while keeping neural weights at ~1/birth Eigen optimum)
     // + Ohno duplication-divergence: new GUT cells copy an existing parent enzyme 50% of the time (zero immediate alpha-split cliff!)
     if (w->cfg.sw_A2_expandable) {
+        bool had_mus_before = false;
+        for (int i = 0; i < g->n_nodes; i++) if (g->nodes[i].type == CELL_MUSCLE) had_mus_before = true;
         // Add / duplicate new body cell (with optional bilateral mirror!)
         if (g->n_nodes < MAX_BLUEPRINT && rand01(&w->rng) < mu * 1.50f) {
             int p = (int)(xorshift32(&w->rng) % (uint32_t)g->n_nodes);
             int t = (int)(xorshift32(&w->rng) % (uint32_t)CELL_TYPE_COUNT);
             if (!w->cfg.sw_B1_predation && t == CELL_JAW) t = CELL_GUT;
             if (!(w->cfg.sw_v5_flags & V5_TOXIN) && t == CELL_TOXIN) t = CELL_GUT;
+            if (!(w->cfg.sw_v5_flags & V6_PURE_RFT) && t == CELL_CILIA) t = CELL_GUT;
             BlueprintNode nb;
             nb.parent   = (int8_t)p;
             nb.type     = (int8_t)t;
-            if (w->cfg.sw_radial_seg && rand01(&w->rng) < 0.14f) {
-                nb.mirror = (xorshift32(&w->rng) & 1u) ? 3 : 4; // 3x or 4x radial ring!
+            if ((w->cfg.sw_v5_flags & V6_PURE_RFT) && t == CELL_MUSCLE) {
+                nb.mirror = 0;
+                nb.angle  = (p == 0) ? 3.14159265f : 0.0f;
             } else {
-                nb.mirror = (rand01(&w->rng) < 0.45f) ? 1 : 0;
+                if (w->cfg.sw_radial_seg && rand01(&w->rng) < 0.14f) {
+                    nb.mirror = (xorshift32(&w->rng) & 1u) ? 3 : 4; // 3x or 4x radial ring!
+                } else {
+                    nb.mirror = (rand01(&w->rng) < 0.45f) ? 1 : 0;
+                }
+                nb.angle = (rand01(&w->rng) - 0.5f) * 3.2f;
             }
-            nb.angle    = (rand01(&w->rng) - 0.5f) * 3.2f;
             nb.rest_len = 9.0f;
             if (t == CELL_GUT) {
                 // Ohno duplication-divergence: 50% copy existing GUT enzyme, 50% innovate new reaction
@@ -1256,6 +1294,9 @@ static void mutate_genome(World *w, Genome *g) {
                 BlueprintNode seg = g->nodes[src];
                 seg.parent = (int8_t)src;
                 seg.angle  = 0.0f; // extend straight along spine
+                if ((w->cfg.sw_v5_flags & V6_PURE_RFT) && seg.type == CELL_MUSCLE) {
+                    seg.param_a = (uint8_t)((seg.param_a + 1) % 3); // distinct phase channel on Hox muscle dup!
+                }
                 int new_idx = g->n_nodes;
                 g->nodes[g->n_nodes++] = seg;
                 // Copy up to 1 bilateral appendage attached to src onto the duplicated segment!
@@ -1292,7 +1333,8 @@ static void mutate_genome(World *w, Genome *g) {
             int nt = (int)(xorshift32(&w->rng) % (uint32_t)CELL_TYPE_COUNT);
             if (!w->cfg.sw_B1_predation && nt == CELL_JAW) nt = CELL_MUSCLE;
             if (!(w->cfg.sw_v5_flags & V5_TOXIN) && nt == CELL_TOXIN) nt = CELL_MUSCLE;
-            if (idx == 0 && (nt == CELL_EYE || nt == CELL_BRAIN || nt == CELL_FIN || nt == CELL_TOXIN)) nt = CELL_JAW;
+            if (!(w->cfg.sw_v5_flags & V6_PURE_RFT) && nt == CELL_CILIA) nt = CELL_MUSCLE;
+            if (idx == 0 && (nt == CELL_EYE || nt == CELL_BRAIN || nt == CELL_FIN || nt == CELL_TOXIN || nt == CELL_CILIA)) nt = CELL_JAW;
             int trophic_after = (nt == CELL_GUT || nt == CELL_JAW) ? 1 : 0;
             for (int i = 0; i < g->n_nodes; i++) {
                 if (i != idx && (g->nodes[i].type == CELL_GUT || g->nodes[i].type == CELL_JAW)) trophic_after++;
@@ -1315,6 +1357,18 @@ static void mutate_genome(World *w, Genome *g) {
                     g->nodes[idx].param_b = 4;
                 } else if (nt == CELL_EYE) {
                     g->nodes[idx].param_b = 80;
+                }
+            }
+        }
+        // Developmentally gated proprioceptive synaptogenesis (Arm U+): on first CELL_MUSCLE gain,
+        // seed zero-mean random proprioceptive loop weights so CTRNN CPGs can form immediately!
+        if ((w->cfg.sw_v5_flags & V6_PURE_RFT) && !had_mus_before) {
+            bool has_mus_now = false;
+            for (int i = 0; i < g->n_nodes; i++) if (g->nodes[i].type == CELL_MUSCLE) has_mus_now = true;
+            if (has_mus_now) {
+                for (int i = 0; i < g->n_hidden; i++) {
+                    g->w_in[i][0] = randn(&w->rng) * 1.8f;
+                    for (int oc = 0; oc < 3; oc++) g->w_out[oc][i] = randn(&w->rng) * 1.2f;
                 }
             }
         }
@@ -1589,17 +1643,36 @@ static void step_sensors_and_ctrnn(World *w) {
         float d_here = sample_chem_at(w, 6, root->x, root->y);
         float c_int  = tanhf(log1pf(c0_here) * 0.45f);
         float d_int  = tanhf(log1pf(d_here) * 0.45f);
-        float tox_sense = 0.0f;
-        if (w->cfg.sw_v5_flags & V5_TOXIN) {
+        float s0_val = 0.0f;
+        bool has_act_hinge = false;
+        if (w->cfg.sw_v5_flags & V6_PURE_RFT) {
+            for (int hi = 0; hi < o->n_hinges; hi++) {
+                const Hinge *hg = &o->hinges[hi];
+                if (hg->muscle_out < 0) continue;
+                const PhysCell *ca = &w->cells[o->cell_ids[hg->a]];
+                const PhysCell *cb = &w->cells[o->cell_ids[hg->b]];
+                const PhysCell *cc = &w->cells[o->cell_ids[hg->c]];
+                float r1x = wrap_delta(ca->x - cb->x, W), r1y = wrap_delta(ca->y - cb->y, W);
+                float r2x = wrap_delta(cc->x - cb->x, W), r2y = wrap_delta(cc->y - cb->y, W);
+                float phi = atan2f(-(r1x * r2y - r1y * r2x), -(r1x * r2x + r1y * r2y));
+                float bend0 = phi - hg->rest_phi;
+                if (bend0 >  3.14159265f) bend0 -= 6.2831853f;
+                if (bend0 < -3.14159265f) bend0 += 6.2831853f;
+                s0_val = tanhf(1.8f * bend0);
+                has_act_hinge = true;
+                break;
+            }
+        }
+        if (!has_act_hinge && (w->cfg.sw_v5_flags & V5_TOXIN)) {
             int gn = w->grid_n, gmask = gn - 1;
             int tgx = ((int)(root->x * (float)gn / W)) & gmask;
             int tgy = ((int)(root->y * (float)gn / W)) & gmask;
             int tidx = tgy * gn + tgx;
             if (w->toxin[tidx] > 0 && !org_is_toxin_immune(w, o, w->toxin_tag[tidx])) {
-                tox_sense = tanhf((float)w->toxin[tidx] * 0.25f);
+                s0_val = tanhf((float)w->toxin[tidx] * 0.25f);
             }
         }
-        o->sens[0] = tox_sense;
+        o->sens[0] = s0_val;
         o->sens[1] = c_int;
         o->sens[2] = prox_L;
         o->sens[3] = prox_R;
@@ -1619,16 +1692,37 @@ static void step_sensors_and_ctrnn(World *w) {
         o->sens[10] = d_int;
         o->pain_accum *= 0.6f;
 
-        // CTRNN integration step
+        // CTRNN integration step (2nd-order midpoint RK2 under V6_PURE_RFT for exact O(dt^2) CPG phase convergence!)
         int H = o->g.n_hidden;
         float h_new[MAX_HIDDEN];
-        for (int i = 0; i < H; i++) {
-            float acc = o->g.bias[i];
-            for (int j = 0; j < MAX_SENS; j++) acc += o->g.w_in[i][j] * o->sens[j];
-            for (int k = 0; k < H; k++)        acc += o->g.w_rec[i][k] * o->h[k];
-            float target = tanhf(acc);
-            float alpha = clampf(dt / o->g.tau[i], 0.02f, 0.9f);
-            h_new[i] = o->h[i] + alpha * (target - o->h[i]);
+        if (w->cfg.sw_v5_flags & V6_PURE_RFT) {
+            float sens_in[MAX_HIDDEN], h_mid[MAX_HIDDEN];
+            for (int i = 0; i < H; i++) {
+                float acc = o->g.bias[i];
+                for (int j = 0; j < MAX_SENS; j++) acc += o->g.w_in[i][j] * o->sens[j];
+                sens_in[i] = acc;
+            }
+            for (int i = 0; i < H; i++) {
+                float acc = sens_in[i];
+                for (int k = 0; k < H; k++) acc += o->g.w_rec[i][k] * o->h[k];
+                float k1 = (tanhf(acc) - o->h[i]) / o->g.tau[i];
+                h_mid[i] = o->h[i] + 0.5f * dt * k1;
+            }
+            for (int i = 0; i < H; i++) {
+                float acc = sens_in[i];
+                for (int k = 0; k < H; k++) acc += o->g.w_rec[i][k] * h_mid[k];
+                float k2 = (tanhf(acc) - h_mid[i]) / o->g.tau[i];
+                h_new[i] = clampf(o->h[i] + dt * k2, -1.5f, 1.5f);
+            }
+        } else {
+            for (int i = 0; i < H; i++) {
+                float acc = o->g.bias[i];
+                for (int j = 0; j < MAX_SENS; j++) acc += o->g.w_in[i][j] * o->sens[j];
+                for (int k = 0; k < H; k++)        acc += o->g.w_rec[i][k] * o->h[k];
+                float target = tanhf(acc);
+                float alpha = clampf(dt / o->g.tau[i], 0.02f, 0.9f);
+                h_new[i] = o->h[i] + alpha * (target - o->h[i]);
+            }
         }
         for (int i = 0; i < H; i++) o->h[i] = h_new[i];
 
@@ -1665,14 +1759,74 @@ static double org_guild_alloc(const World *w, const Organism *o, int guild_key) 
     return pow((double)match / (double)tot, (double)alpha);
 }
 
+static inline void get_fluid_vel(const World *w, float x, float y, float *ux, float *uy) {
+    *ux = 0.0f; *uy = 0.0f;
+    if (w->cfg.sw_v5_flags & V5_BIOMES) {
+        world_biome_at(w->cfg.W, x, y, NULL, ux, uy);
+        if ((w->cfg.sw_v5_flags & V5_SHOCKS) && w->shock_type == SHOCK_STORM) {
+            *ux *= -2.5f;
+            *uy *= -2.5f;
+        }
+    }
+}
+
+static inline void galerkin_rod_pass(const World *w, Organism *o, float h, const float *rmult, int dir) {
+    float W = w->cfg.W;
+    int start = (dir > 0) ? 0 : (o->n_bonds - 1);
+    int end   = (dir > 0) ? o->n_bonds : -1;
+    for (int bi = start; bi != end; bi += dir) {
+        const Bond *b = &o->bonds[bi];
+        PhysCell *ca = &w->cells[o->cell_ids[b->a]];
+        PhysCell *cb = &w->cells[o->cell_ids[b->b]];
+        if (b->stiffness < 8.0f ||
+            ca->type == CELL_EYE || cb->type == CELL_EYE ||
+            ca->type == CELL_BRAIN || cb->type == CELL_BRAIN ||
+            ca->type == CELL_FIN || cb->type == CELL_FIN ||
+            ca->type == CELL_TOXIN || cb->type == CELL_TOXIN ||
+            ca->type == CELL_CILIA || cb->type == CELL_CILIA) continue;
+        float dx = wrap_delta(cb->x - ca->x, W);
+        float dy = wrap_delta(cb->y - ca->y, W);
+        float dist = sqrtf(dx*dx + dy*dy) + 1e-6f;
+        float tx = dx / dist, ty = dy / dist;
+        float nx = -ty, ny = tx;
+        float uax, uay, ubx, uby;
+        get_fluid_vel(w, ca->x, ca->y, &uax, &uay);
+        get_fluid_vel(w, cb->x, cb->y, &ubx, &uby);
+        float rvax = ca->vx - uax, rvay = ca->vy - uay;
+        float rvbx = cb->vx - ubx, rvby = cb->vy - uby;
+        float vap = rvax * tx + rvay * ty, vbp = rvbx * tx + rvby * ty;
+        float van = rvax * nx + rvay * ny, vbn = rvbx * nx + rvby * ny;
+        float ma = ca->mass, mb = cb->mass;
+        float rm = 0.5f * (rmult[b->a] + rmult[b->b]);
+        // Parallel slender-rod drag (g_par = 0.010)
+        float gp = 0.010f * rm;
+        float p11 = ma + (1.0f / 3.0f) * h * gp, p12 = (1.0f / 6.0f) * h * gp, p22 = mb + (1.0f / 3.0f) * h * gp;
+        float pid = 1.0f / (p11 * p22 - p12 * p12);
+        float vap_n = ( p22 * (ma * vap) - p12 * (mb * vbp)) * pid;
+        float vbp_n = (-p12 * (ma * vap) + p11 * (mb * vbp)) * pid;
+        // Normal slender-rod drag (g_perp = 8.0)
+        float gn_d = 8.0f * rm;
+        float n11 = ma + (1.0f / 3.0f) * h * gn_d, n12 = (1.0f / 6.0f) * h * gn_d, n22 = mb + (1.0f / 3.0f) * h * gn_d;
+        float nid = 1.0f / (n11 * n22 - n12 * n12);
+        float van_n = ( n22 * (ma * van) - n12 * (mb * vbn)) * nid;
+        float vbn_n = (-n12 * (ma * van) + n11 * (mb * vbn)) * nid;
+
+        ca->vx = uax + vap_n * tx + van_n * nx;
+        ca->vy = uay + vap_n * ty + van_n * ny;
+        cb->vx = ubx + vbp_n * tx + vbn_n * nx;
+        cb->vy = uby + vbp_n * ty + vbn_n * ny;
+    }
+}
+
 static void step_physics_and_predation(World *w) {
     float W = w->cfg.W, dt = w->cfg.dt;
     int hn = w->hash_n, hmask = hn - 1;
     int gn = w->grid_n, gmask = gn - 1;
     float inv_cell = (float)hn / W;
+    bool pure_rft = (w->cfg.sw_v5_flags & V6_PURE_RFT) != 0;
 
-    // 1. Internal spring bonds, angular hinge muscles, and anisotropic viscous drag!
-    for (int oi = 0; oi < w->cfg.max_orgs; oi++) {
+    // 1. Legacy v5 internal body forces (skipped when V6_PURE_RFT runs the 2-substep Arm U+ solver below!)
+    if (!pure_rft) for (int oi = 0; oi < w->cfg.max_orgs; oi++) {
         Organism *o = &w->orgs[oi];
         if (!o->alive || o->n_cells == 0) continue;
 
@@ -1907,6 +2061,16 @@ static void step_physics_and_predation(World *w) {
             }
         }
 
+        // Active jaw-clamping metabolic work (eliminates free-lunch always-open buzzsaw jaws!)
+        if (o->out[3] > 0.0f) {
+            float bite_act = clampf(o->out[3], 0.0f, 1.0f);
+            for (int k = 0; k < o->n_cells; k++) {
+                if (w->cells[o->cell_ids[k]].type == CELL_JAW) {
+                    work_cost += 0.014 * (double)(bite_act * bite_act);
+                }
+            }
+        }
+
         // Deduct exact mechanical work cost -> Heat H
         if (work_cost > 0.0) {
             o->E -= work_cost;
@@ -1941,10 +2105,11 @@ static void step_physics_and_predation(World *w) {
                         float ny = (d > 1e-4f) ? (ddy / d) : 0.0f;
                         float overlap = rsum - d;
                         if (c->org_idx == other->org_idx) {
+                            if (pure_rft) continue; // Handled every substep inside the 2-substep Arm U+ body solver!
                             // Internal self-repulsion keeps structural limbs cleanly separated without buzzing;
-                            // soft flush EYE/BRAIN ganglia stay gentle (0.6x) so they can never wedge a spine as a rigid splint!
-                            bool soft_self = (c->type == CELL_EYE || c->type == CELL_BRAIN || c->type == CELL_TOXIN ||
-                                              other->type == CELL_EYE || other->type == CELL_BRAIN || other->type == CELL_TOXIN);
+                            // soft flush EYE/BRAIN/TOXIN/CILIA stay gentle (0.6x) so they can never wedge a spine!
+                            bool soft_self = (c->type == CELL_EYE || c->type == CELL_BRAIN || c->type == CELL_TOXIN || c->type == CELL_CILIA ||
+                                              other->type == CELL_EYE || other->type == CELL_BRAIN || other->type == CELL_TOXIN || other->type == CELL_CILIA);
                             float rvn = (other->vx - c->vx) * nx + (other->vy - c->vy) * ny;
                             float k_rep = soft_self ? 0.6f : 5.5f;
                             float k_dmp = soft_self ? 0.2f : 1.1f;
@@ -2130,7 +2295,267 @@ static void step_physics_and_predation(World *w) {
         }
     }
 
-    // 3. Pure linear additive Stokes drag per cell + Biofilm/Coral Reef crevice viscosity & wall repulsion!
+    // 3a. Arm U+ Pure-Physics Locomotion Solver (V6_PURE_RFT): 2 internal substeps, ZERO k_scull, ZERO myo_w!
+    if (pure_rft) {
+        const float dt_sub = 0.5f * dt;
+        const float tau_s = 0.70f, lam_s = 0.65f;
+        const float s_dec = expf(-lam_s * dt_sub / tau_s);
+        const float s_gain = (1.0f - s_dec) / lam_s;
+
+        for (int oi = 0; oi < w->cfg.max_orgs; oi++) {
+            Organism *o = &w->orgs[oi];
+            if (!o->alive || o->n_cells == 0) continue;
+
+            int n_struct = 0, n_act_hng = 0, n_mus_cells = 0, n_jaw_cells = 0;
+            bool has_armor = false;
+            for (int k = 0; k < o->n_cells; k++) {
+                int ct = w->cells[o->cell_ids[k]].type;
+                if (ct == CELL_ARMOR)  has_armor = true;
+                if (ct == CELL_MUSCLE) n_mus_cells++;
+                if (ct == CELL_JAW)    n_jaw_cells++;
+                if (ct != CELL_EYE && ct != CELL_BRAIN && ct != CELL_FIN && ct != CELL_TOXIN && ct != CELL_CILIA) n_struct++;
+            }
+            for (int hi = 0; hi < o->n_hinges; hi++) if (o->hinges[hi].muscle_out >= 0) n_act_hng++;
+            float mus_scale = (n_act_hng > n_mus_cells && n_act_hng > 0)
+                ? ((float)n_mus_cells / (float)n_act_hng) : 1.0f;
+            bool bulky_unarmored = (w->cfg.sw_niche_struct && n_struct >= 4 && !has_armor);
+            double work_cost = 0.0;
+
+            // Active jaw-clamping metabolic cost (1x per step -> Heat H)
+            if (n_jaw_cells > 0 && o->out[3] > 0.0f) {
+                float bite_act = clampf(o->out[3], 0.0f, 1.0f);
+                work_cost += 0.014 * (double)n_jaw_cells * (double)(bite_act * bite_act);
+            }
+
+            for (int sub = 0; sub < 2; sub++) {
+                float rmult[MAX_BODY_CELLS];
+                for (int k = 0; k < o->n_cells; k++) {
+                    PhysCell *c = &w->cells[o->cell_ids[k]];
+                    c->fx = 0.0f; c->fy = 0.0f;
+                    rmult[k] = 1.0f;
+                    if (w->cfg.sw_niche_struct) {
+                        int gx = ((int)(c->x * (float)gn / W)) & gmask;
+                        int gy = ((int)(c->y * (float)gn / W)) & gmask;
+                        int gidx = gy * gn + gx;
+                        int64_t mat = w->matrix[gidx];
+                        if (mat > 0) {
+                            if (mat < 6) {
+                                rmult[k] = 1.0f + 0.03f * (float)mat;
+                            } else {
+                                rmult[k] = bulky_unarmored
+                                    ? (1.15f + 0.22f * (float)(mat - 5))
+                                    : (1.0f + 0.05f * (float)mat);
+                            }
+                            if (bulky_unarmored && mat >= 10) {
+                                int64_t mxp = w->matrix[gy * gn + ((gx + 1) & gmask)];
+                                int64_t mxm = w->matrix[gy * gn + ((gx - 1) & gmask)];
+                                int64_t myp = w->matrix[((gy + 1) & gmask) * gn + gx];
+                                int64_t mym = w->matrix[((gy - 1) & gmask) * gn + gx];
+                                c->fx += 0.35f * (float)(mxm - mxp);
+                                c->fy += 0.35f * (float)(mym - myp);
+                            }
+                            if (sub == 0 && c->type == CELL_JAW && o->out[3] > 0.25f && ((w->step_count + oi) % 6) == 0) {
+                                w->matrix[gidx] = mat - 1;
+                                w->ledger.H += (double)MATRIX_POT;
+                                c->last_act = 1.0f;
+                            }
+                        }
+                    }
+                }
+
+                // Internal self-repulsion (prevents scissor-fold exploits across all body shapes!)
+                for (int k1 = 0; k1 < o->n_cells; k1++) {
+                    PhysCell *c1 = &w->cells[o->cell_ids[k1]];
+                    for (int k2 = k1 + 1; k2 < o->n_cells; k2++) {
+                        PhysCell *c2 = &w->cells[o->cell_ids[k2]];
+                        float ddx = wrap_delta(c2->x - c1->x, W);
+                        float ddy = wrap_delta(c2->y - c1->y, W);
+                        float rsum = c1->radius + c2->radius;
+                        float d2 = ddx*ddx + ddy*ddy;
+                        if (d2 >= rsum * rsum) continue;
+                        float d = sqrtf(d2);
+                        float nx = (d > 1e-4f) ? (ddx / d) : 1.0f;
+                        float ny = (d > 1e-4f) ? (ddy / d) : 0.0f;
+                        float ov = rsum - d;
+                        bool soft_s = (c1->type == CELL_EYE || c1->type == CELL_BRAIN || c1->type == CELL_TOXIN || c1->type == CELL_CILIA ||
+                                       c2->type == CELL_EYE || c2->type == CELL_BRAIN || c2->type == CELL_TOXIN || c2->type == CELL_CILIA);
+                        float rvn = (c2->vx - c1->vx) * nx + (c2->vy - c1->vy) * ny;
+                        float k_rep = soft_s ? 0.6f : 5.5f;
+                        float k_dmp = soft_s ? 0.2f : 1.1f;
+                        float fm = k_rep * ov - ((rvn < 0.0f) ? k_dmp * rvn : 0.0f);
+                        c1->fx -= fm * nx; c1->fy -= fm * ny;
+                        c2->fx += fm * nx; c2->fy += fm * ny;
+                    }
+                }
+
+                // Bond springs + Slip-Limited Low-Re CELL_CILIA propulsion
+                for (int bi = 0; bi < o->n_bonds; bi++) {
+                    const Bond *b = &o->bonds[bi];
+                    PhysCell *ca = &w->cells[o->cell_ids[b->a]];
+                    PhysCell *cb = &w->cells[o->cell_ids[b->b]];
+                    float dx = wrap_delta(cb->x - ca->x, W);
+                    float dy = wrap_delta(cb->y - ca->y, W);
+                    float dist = sqrtf(dx*dx + dy*dy) + 1e-6f;
+                    float tx = dx / dist, ty = dy / dist;
+                    float rvx = cb->vx - ca->vx, rvy = cb->vy - ca->vy;
+                    float v_rel = rvx * tx + rvy * ty;
+                    float mu_m = (ca->mass * cb->mass) / (ca->mass + cb->mass);
+                    float k_eff = fminf(b->stiffness, 0.25f * mu_m / (dt_sub * dt_sub));
+                    float damp = 0.40f * sqrtf(k_eff * (2.0f * mu_m));
+                    float fmag = k_eff * (dist - b->rest_len) + damp * v_rel;
+                    ca->fx += fmag * tx; ca->fy += fmag * ty;
+                    cb->fx -= fmag * tx; cb->fy -= fmag * ty;
+
+                    if (cb->type == CELL_CILIA) {
+                        // Slip-limited squirmer force pushing cb toward parent ca (+tx_c = ca - cb)
+                        float txc = -tx, tyc = -ty;
+                        float nxc = -tyc, nyc = txc;
+                        float ux, uy;
+                        get_fluid_vel(w, cb->x, cb->y, &ux, &uy);
+                        float v_par = (cb->vx - ux) * txc + (cb->vy - uy) * tyc;
+                        float u_cil = fabsf(o->out[6]);
+                        float f_cil = 0.22f * clampf(0.65f - v_par, 0.0f, 0.65f) * u_cil;
+                        float f_str = 0.06f * o->out[7];
+                        cb->fx += f_cil * txc - f_str * nxc;
+                        cb->fy += f_cil * tyc - f_str * nyc;
+                        ca->fx += f_str * nxc;
+                        ca->fy += f_str * nyc;
+                        cb->last_act = u_cil;
+                        work_cost += (0.016 * (double)u_cil + 0.010 * fabs((double)f_str)) * (double)dt_sub;
+                    }
+                }
+
+                // Unclipped CFL-safe viscoelastic hinges + additive zero-tax stretch-reflex + pure CTRNN CPG!
+                float prev_bend = 0.0f;
+                for (int hi = 0; hi < o->n_hinges; hi++) {
+                    const Hinge *hg = &o->hinges[hi];
+                    PhysCell *ca = &w->cells[o->cell_ids[hg->a]];
+                    PhysCell *cb = &w->cells[o->cell_ids[hg->b]];
+                    PhysCell *cc = &w->cells[o->cell_ids[hg->c]];
+                    float r1x = wrap_delta(ca->x - cb->x, W), r1y = wrap_delta(ca->y - cb->y, W);
+                    float r2x = wrap_delta(cc->x - cb->x, W), r2y = wrap_delta(cc->y - cb->y, W);
+                    float l1 = sqrtf(r1x*r1x + r1y*r1y) + 1e-5f;
+                    float l2 = sqrtf(r2x*r2x + r2y*r2y) + 1e-5f;
+                    float phi = atan2f(-(r1x * r2y - r1y * r2x), -(r1x * r2x + r1y * r2y));
+                    float bend = phi - hg->rest_phi;
+                    if (bend >  3.14159265f) bend -= 6.2831853f;
+                    if (bend < -3.14159265f) bend += 6.2831853f;
+
+                    float v1x = ca->vx - cb->vx, v1y = ca->vy - cb->vy;
+                    float v2x = cc->vx - cb->vx, v2y = cc->vy - cb->vy;
+                    float phi_dot = (r2x * v2y - r2y * v2x) / (l2 * l2) - (r1x * v1y - r1y * v1x) / (l1 * l1);
+
+                    float target_phi = hg->rest_phi;
+                    float a_cmd = 0.0f;
+                    if (hg->muscle_out >= 0) {
+                        float u_ch = o->out[hg->muscle_out % 3];
+                        float s_prev = w->hinge_stretch[oi][hi];
+                        float wave = tanhf(2.6f * bend - 2.6f * s_prev + 1.6f * prev_bend);
+                        w->hinge_stretch[oi][hi] = clampf(s_prev * s_dec + bend * s_gain, -1.5f, 1.5f);
+                        float flex_gate = fmaxf(0.0f, o->out[5]);
+                        a_cmd = clampf((0.58f * flex_gate * wave + 1.15f * u_ch) * mus_scale, -1.35f, 1.35f);
+                        target_phi = hg->rest_phi + a_cmd;
+                        cb->last_act = clampf(a_cmd, -1.0f, 1.0f);
+                        prev_bend = bend;
+                    }
+
+                    float diff = target_phi - phi;
+                    if (diff >  3.14159265f) diff -= 6.2831853f;
+                    if (diff < -3.14159265f) diff += 6.2831853f;
+
+                    float inv_I = 1.0f / (ca->mass * l1 * l1)
+                                + 1.0f / (cc->mass * l2 * l2)
+                                + (1.0f / cb->mass) * (1.0f / l1 + 1.0f / l2) * (1.0f / l1 + 1.0f / l2);
+                    float k_eff = fminf(hg->stiffness, 0.14f / (dt_sub * dt_sub * inv_I + 1e-6f));
+                    bool is_fin_h = (ca->type == CELL_FIN || cb->type == CELL_FIN || cc->type == CELL_FIN);
+                    float zeta = is_fin_h ? 1.15f : 0.55f;
+                    float c_ang = zeta * sqrtf(k_eff / (inv_I + 1e-6f));
+                    float torque = clampf(k_eff * diff - c_ang * phi_dot, -350.0f, 350.0f);
+
+                    float fa_x = -(torque / l1) * (-r1y / l1);
+                    float fa_y = -(torque / l1) * ( r1x / l1);
+                    float fc_x =  (torque / l2) * (-r2y / l2);
+                    float fc_y =  (torque / l2) * ( r2x / l2);
+                    ca->fx += fa_x; ca->fy += fa_y;
+                    cc->fx += fc_x; cc->fy += fc_y;
+                    cb->fx -= (fa_x + fc_x); cb->fy -= (fa_y + fc_y);
+
+                    if (hg->muscle_out >= 0) {
+                        double mech_p = fmax(0.0, (double)(torque * phi_dot));
+                        work_cost += (1.8e-4 * mech_p + 0.016 * fabs((double)a_cmd)) * (double)dt_sub;
+                    }
+                }
+
+                // Explicit force kick -> Strang-Split Symmetric Implicit Galerkin RFT -> Stokes/FIN drag -> position advance
+                for (int k = 0; k < o->n_cells; k++) {
+                    PhysCell *c = &w->cells[o->cell_ids[k]];
+                    float inv_m = 1.0f / c->mass;
+                    c->vx += dt_sub * c->fx * inv_m;
+                    c->vy += dt_sub * c->fy * inv_m;
+                }
+                galerkin_rod_pass(w, o, 0.5f * dt_sub, rmult, +1);
+                galerkin_rod_pass(w, o, 0.5f * dt_sub, rmult, -1);
+
+                float ch_o = cosf(o->heading), sh_o = sinf(o->heading);
+                float jaw_drag_add = 0.45f * clampf(o->out[3], 0.0f, 1.0f);
+                for (int k = 0; k < o->n_cells; k++) {
+                    PhysCell *c = &w->cells[o->cell_ids[k]];
+                    float inv_m = 1.0f / c->mass;
+                    float ux, uy;
+                    get_fluid_vel(w, c->x, c->y, &ux, &uy);
+                    float vx, vy;
+                    if (c->type == CELL_FIN) {
+                        int sp = (c->param_a < 1) ? 4 : (c->param_a > 8 ? 8 : (int)c->param_a);
+                        float tx_f = ch_o, ty_f = sh_o;
+                        for (int bi = 0; bi < o->n_bonds; bi++) {
+                            if (o->bonds[bi].b == k) {
+                                const PhysCell *pc = &w->cells[o->cell_ids[o->bonds[bi].a]];
+                                float bdx = wrap_delta(c->x - pc->x, W), bdy = wrap_delta(c->y - pc->y, W);
+                                float bl = sqrtf(bdx*bdx + bdy*bdy);
+                                if (bl > 1e-4f) { tx_f = bdx / bl; ty_f = bdy / bl; }
+                                break;
+                            }
+                        }
+                        float nx_f = -ty_f, ny_f = tx_f;
+                        float rvx = c->vx - ux, rvy = c->vy - uy;
+                        float v_par = rvx * tx_f + rvy * ty_f;
+                        float v_perp = rvx * nx_f + rvy * ny_f;
+                        float spf = (float)sp;
+                        float c_par  = 0.0080f * c->radius * rmult[k] * (0.30f + 0.06f * spf + 0.014f * spf * spf);
+                        float c_perp = 0.0080f * c->radius * rmult[k] * (0.85f + 0.78f * spf);
+                        float d_par  = 1.0f / (1.0f + dt_sub * c_par * inv_m);
+                        float d_perp = 1.0f / (1.0f + dt_sub * c_perp * inv_m);
+                        c->last_act = clampf(fabsf(v_perp) * (1.0f - d_perp) * 1.8f, 0.0f, 1.0f);
+                        v_par *= d_par; v_perp *= d_perp;
+                        vx = ux + v_par * tx_f + v_perp * nx_f;
+                        vy = uy + v_par * ty_f + v_perp * ny_f;
+                    } else {
+                        float base_d = (c->type == CELL_BRAIN) ? 0.25f
+                                     : (c->type == CELL_EYE)   ? 0.35f
+                                     : (c->type == CELL_TOXIN) ? 0.30f
+                                     : (c->type == CELL_CILIA) ? 0.50f
+                                     : (c->type == CELL_JAW)   ? (1.0f + jaw_drag_add) : 1.0f;
+                        float c_drag = 0.0080f * c->radius * base_d * rmult[k];
+                        float damp = 1.0f / (1.0f + dt_sub * c_drag * inv_m);
+                        vx = ux + (c->vx - ux) * damp;
+                        vy = uy + (c->vy - uy) * damp;
+                    }
+                    float spd = sqrtf(vx * vx + vy * vy);
+                    if (spd > 18.0f) { vx *= 18.0f / spd; vy *= 18.0f / spd; }
+                    c->vx = vx; c->vy = vy;
+                    c->x = wrap_pos(c->x + dt_sub * c->vx, W);
+                    c->y = wrap_pos(c->y + dt_sub * c->vy, W);
+                }
+            }
+            if (work_cost > 0.0) {
+                o->E -= work_cost;
+                w->ledger.H += work_cost;
+            }
+        }
+        return;
+    }
+
+    // 3b. Legacy v5 linear additive Stokes drag per cell + Biofilm/Coral Reef crevice viscosity & wall repulsion!
     for (int oi = 0; oi < w->cfg.max_orgs; oi++) {
         Organism *o = &w->orgs[oi];
         if (!o->alive) continue;
@@ -2148,7 +2573,9 @@ static void step_physics_and_predation(World *w) {
             // Streamlined form drag for flush sensory/neural ganglia, toxin sacs & hydrofoil fins
             float base_drag = (c->type == CELL_BRAIN) ? 0.25f
                             : (c->type == CELL_EYE)   ? 0.35f
-                            : (c->type == CELL_TOXIN) ? 0.30f : 1.0f;
+                            : (c->type == CELL_TOXIN) ? 0.30f
+                            : (c->type == CELL_CILIA) ? 0.50f
+                            : (c->type == CELL_JAW)   ? (1.0f + 0.45f * clampf(o->out[3], 0.0f, 1.0f)) : 1.0f;
             float reef_mult = 1.0f;
             if (w->cfg.sw_niche_struct) {
                 int gx = ((int)(c->x * (float)gn / W)) & gmask;
@@ -2496,10 +2923,10 @@ static void step_ecology(World *w) {
             }
         }
 
-        // 1c. Creature-Emitted Toxins: active secretion (out[5]) or pain-triggered defensive halo + ambient foreign toxin burn!
+        // 1c. Creature-Emitted Toxins: active secretion (out[4]) or pain-triggered defensive halo + ambient foreign toxin burn!
         if (w->cfg.sw_v5_flags & V5_TOXIN) {
             int gn = w->grid_n, gmask = gn - 1;
-            bool trigger_tox = (o->out[5] > 0.15f || o->pain_accum > 0.25f);
+            bool trigger_tox = (o->out[4] > 0.20f || o->pain_accum > 0.25f);
             if (trigger_tox && (o->age % 4) == 0 && o->E > 28.0) {
                 for (int k = 0; k < o->n_cells; k++) {
                     PhysCell *c = &w->cells[o->cell_ids[k]];
@@ -2566,6 +2993,7 @@ static void step_ecology(World *w) {
                 int pot = (c->param_b < 1) ? 4 : (c->param_b > 8 ? 8 : (int)c->param_b);
                 cm *= (0.70 + 0.08 * (double)pot);
             }
+            if (c->type == CELL_CILIA) cm *= 0.85;
             maint += cm;
         }
         o->E -= maint;

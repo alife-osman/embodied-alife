@@ -29,7 +29,8 @@ typedef enum {
     CELL_BRAIN  = 5,  // Unlocks +2 extra CTRNN hidden neurons (when A2 ON)
     CELL_FIN    = 6,  // Hydrodynamic stabilizer / keel fin (low g_par, high lateral yaw damping g_perp)
     CELL_TOXIN  = 7,  // Chemical defense / venom / allelopathy gland (secretes short-lived energy-conserving toxin plume)
-    CELL_TYPE_COUNT = 8
+    CELL_CILIA  = 8,  // Slip-limited low-Re swimming cilia (1-mutation motility ramp from 1G; shed by large RFT swimmers!)
+    CELL_TYPE_COUNT = 9
 } CellType;
 
 typedef enum {
@@ -250,7 +251,8 @@ typedef struct {
 #define V5_BIOMES     (1u << 2) // 3 smooth physical ocean biomes (Pelagic Gyre / Sunlit Shallows / Abyssal Trench) + reef sweet-spot
 #define V5_TOXIN      (1u << 3) // Creature-emitted toxins (CELL_TOXIN) + aposematic warning colors
 #define V5_SHOCKS     (1u << 4) // Aperiodic selective environmental shocks (Super-Storm / Upwelling / Bleaching)
-#define V5_ALL        (V5_RECOMB | V5_STRETCH | V5_BIOMES | V5_TOXIN | V5_SHOCKS)
+#define V6_PURE_RFT   (1u << 5) // Arm U+ pure-physics locomotion: Strang-split Galerkin RFT + CELL_CILIA + proprioceptive CPGs (zero k_scull!)
+#define V5_ALL        (V5_RECOMB | V5_STRETCH | V5_BIOMES | V5_TOXIN | V5_SHOCKS | V6_PURE_RFT)
 
 extern const int64_t CHEM_POT[CHEM_K];
 

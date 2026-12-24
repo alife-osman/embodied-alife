@@ -357,6 +357,7 @@
       <label class="sw-item"><span>Biomes</span><input type="checkbox" id="swBiomes" checked /></label>
       <label class="sw-item"><span>Toxins</span><input type="checkbox" id="swToxin" checked /></label>
       <label class="sw-item"><span>Shocks</span><input type="checkbox" id="swShocks" checked /></label>
+      <label class="sw-item"><span>Pure RFT (v6)</span><input type="checkbox" id="swPureRft" checked /></label>
       <label class="sw-item"><span>X1 Exploit</span><input type="checkbox" id="swX1" /></label>
       <label class="sw-item"><span>Vision Rays</span><input type="checkbox" id="swRays" checked /></label>
       <label class="sw-item"><span>Enzyme Colors</span><input type="checkbox" id="swGutCol" checked /></label>
@@ -403,6 +404,7 @@
       <span style="color:#b97cff">● Brain</span>
       <span style="color:#7ee8fa">● Fin</span>
       <span style="color:#e84dff">● Toxin</span>
+      <span style="color:#5fffe0">● Cilia</span>
     </div>
     <div class="legend" style="margin-top:2px;font-size:9px;opacity:0.9">
       <span style="color:var(--muted)">Gut C:</span>
@@ -485,9 +487,9 @@
 
   let GRID_N = 128, W = 1280.0;
   const MAX_SENS = 11;
-  const CELL_GUT = 0, CELL_MUSCLE = 1, CELL_EYE = 2, CELL_JAW = 3, CELL_ARMOR = 4, CELL_BRAIN = 5, CELL_FIN = 6, CELL_TOXIN = 7;
-  const CELL_COLORS = ['#2de39a', '#4dd0e1', '#eef7ff', '#ff5c7c', '#ffd166', '#b97cff', '#7ee8fa', '#e84dff'];
-  const CELL_NAMES  = ['GUT', 'MUSCLE', 'EYE', 'JAW', 'ARMOR', 'BRAIN', 'FIN', 'TOXIN'];
+  const CELL_GUT = 0, CELL_MUSCLE = 1, CELL_EYE = 2, CELL_JAW = 3, CELL_ARMOR = 4, CELL_BRAIN = 5, CELL_FIN = 6, CELL_TOXIN = 7, CELL_CILIA = 8;
+  const CELL_COLORS = ['#2de39a', '#4dd0e1', '#eef7ff', '#ff5c7c', '#ffd166', '#b97cff', '#7ee8fa', '#e84dff', '#5fffe0'];
+  const CELL_NAMES  = ['GUT', 'MUSCLE', 'EYE', 'JAW', 'ARMOR', 'BRAIN', 'FIN', 'TOXIN', 'CILIA'];
   // Distinct bioluminescent spectrum by GUT enzyme substrate C0..C6 (emerald -> lime -> tangerine -> coral -> magenta -> cobalt -> ruby!)
   const GUT_PALETTE = [
     { fill: '#2de39a', halo: 'rgba(45,227,154,0.22)',  core: '#d6fff0' }, // C0 (primary autotroph)
@@ -1013,6 +1015,25 @@
         gCtx.strokeStyle = '#ffd6ff'; gCtx.lineWidth = Math.max(0.7, 1.0 * sc * 0.6); gCtx.stroke();
         gCtx.fillStyle = '#fff0ff';
         gCtx.beginPath(); gCtx.arc(cx, cy, rad * 0.34, 0, Math.PI * 2); gCtx.fill();
+      } else if (c.type === CELL_CILIA) {
+        // Shimmering mint-aqua ciliary propulsion cell with beating micro-hairs!
+        const act = Math.abs(c.lastAct);
+        const ph = state.stepCount * 0.35 + k * 1.7;
+        gCtx.fillStyle = `rgba(95,255,224,${(0.18 + 0.16 * act).toFixed(2)})`;
+        gCtx.beginPath(); gCtx.arc(cx, cy, rad * 1.25, 0, Math.PI * 2); gCtx.fill();
+        gCtx.strokeStyle = `rgba(175,255,240,${(0.55 + 0.35 * act).toFixed(2)})`;
+        gCtx.lineWidth = Math.max(0.6, 0.85 * sc * 0.55);
+        for (let hi = 0; hi < 6; hi++) {
+          const ha = cHead + Math.PI + (hi - 2.5) * 0.52 + 0.22 * act * Math.sin(ph + hi * 1.2);
+          gCtx.beginPath();
+          gCtx.moveTo(cx + Math.cos(ha) * rad * 0.72, cy + Math.sin(ha) * rad * 0.72);
+          gCtx.lineTo(cx + Math.cos(ha) * rad * 1.55, cy + Math.sin(ha) * rad * 1.55);
+          gCtx.stroke();
+        }
+        gCtx.fillStyle = '#5fffe0';
+        gCtx.beginPath(); gCtx.arc(cx, cy, rad * 0.74, 0, Math.PI * 2); gCtx.fill();
+        gCtx.fillStyle = '#e6fff9';
+        gCtx.beginPath(); gCtx.arc(cx, cy, rad * 0.28, 0, Math.PI * 2); gCtx.fill();
       } else {
         const pulse = 1.0 + 0.16 * Math.abs(c.lastAct);
         const gp = (c.type === CELL_GUT && useGutColors) ? GUT_PALETTE[c.paramA & 7] : null;
@@ -1236,13 +1257,13 @@
       bctx.strokeStyle = '#d4e6f8'; bctx.lineWidth = 0.7; bctx.stroke();
       if (lbl) { bctx.fillStyle = '#8aa0ba'; bctx.font = '8px monospace'; bctx.fillText(lbl, alignLeft ? 3 : p[0] + 6, p[1] + 3); }
     };
-    const sLbls = ['Tx','cΣ','eL','eR','tL','tR','En','Pn','1','Rf','dΣ'];
+    const sLbls = ['Pr','cΣ','eL','eR','tL','tR','En','Pn','1','Rf','dΣ'];
     const oLbls = ['H0','H1','Fn','Jw'];
     for (let i = 0; i < MAX_SENS; i++) drawNode(sPos[i], clamp(br.sens[i], -1, 1), sLbls[i], true);
     for (let i = 0; i < H; i++)        drawNode(hPos[i], clamp(br.h[i], -1, 1), null, false);
     for (let i = 0; i < 4; i++)        drawNode(oPos[i], clamp(br.out[i], -1, 1), oLbls[i], false);
 
-    const counts = [0,0,0,0,0,0,0,0], enzs = [], jaws = [];
+    const counts = [0,0,0,0,0,0,0,0,0], enzs = [], jaws = [];
     let totArmor = 0;
     for (const c of sel.cells) {
       counts[c.type]++;
@@ -1317,7 +1338,7 @@
       const tot = src.length || 1;
       const map = {};
       for (const o of src) {
-        const cnts = [0,0,0,0,0,0,0,0];
+        const cnts = [0,0,0,0,0,0,0,0,0];
         for (const c of o.cells) cnts[c.type]++;
         const sig = cnts.map((v, idx) => v > 0 ? `${v}${CELL_NAMES[idx][0]}` : '').filter(Boolean).join('');
         if (!sig) continue;
@@ -1504,6 +1525,7 @@
         else if (sig.includes('B')) { hue = 258 + (h % 44); sat = 78; lit = 64; }
         else if (sig.includes('E')) { hue = 192 + (h % 28); sat = 86; lit = 60; }
         else if (sig.includes('F')) { hue = 170 + (h % 20); sat = 80; lit = 62; }
+        else if (sig.includes('C')) { hue = 158 + (h % 18); sat = 82; lit = 60; }
         else if (sig.includes('M')) { hue = 124 + (h % 40); sat = 74; lit = 50; }
         else                        { hue = 80 + (h % 34);  sat = 58; lit = 44; }
         return `hsl(${hue % 360}, ${sat}%, ${lit}%)`;
@@ -1686,7 +1708,7 @@
       const fakeOrg = { ...o, heading: 0, cells: o.cells.map((c, k) => ({ ...c, x: W * 0.5 + rel[k][0] - cxM, y: W * 0.5 + rel[k][1] - cyM })) };
       tctx.lineCap = 'round'; tctx.lineJoin = 'round';
       drawOrganismBody(tctx, fakeOrg, (wx, wy) => [cv.width * 0.5 + wrapDelta(wx - W * 0.5) * sc, cv.height * 0.5 + wrapDelta(wy - W * 0.5) * sc], sc, false, false, true);
-      const counts = [0,0,0,0,0,0,0,0];
+      const counts = [0,0,0,0,0,0,0,0,0];
       for (const c of o.cells) counts[c.type]++;
       const comp = counts.map((v, i) => v > 0 ? `${v}${CELL_NAMES[i][0]}` : '').filter(Boolean).join(' ');
       const pf = predFactorOf(o, ui.predHistMode);
@@ -1748,6 +1770,7 @@
     if (typeof d.biomes === 'number')  document.getElementById('swBiomes').checked = !!d.biomes;
     if (typeof d.toxin === 'number')   document.getElementById('swToxin').checked = !!d.toxin;
     if (typeof d.shocks === 'number')  document.getElementById('swShocks').checked = !!d.shocks;
+    if (typeof d.purerft === 'number') document.getElementById('swPureRft').checked = !!d.purerft;
     needsRefresh = true;
   }
 
@@ -1911,6 +1934,7 @@
   document.getElementById('swBiomes').addEventListener('change', e => sendConfig({ biomes: e.target.checked ? 1 : 0 }));
   document.getElementById('swToxin').addEventListener('change', e => sendConfig({ toxin: e.target.checked ? 1 : 0 }));
   document.getElementById('swShocks').addEventListener('change', e => sendConfig({ shocks: e.target.checked ? 1 : 0 }));
+  document.getElementById('swPureRft').addEventListener('change', e => sendConfig({ purerft: e.target.checked ? 1 : 0 }));
   document.querySelectorAll('.shock-btn').forEach(b => b.addEventListener('click', () => {
     const t = +b.dataset.shock;
     if (t > 0) document.getElementById('swShocks').checked = true;

@@ -2,7 +2,7 @@
 
 A fast, strictly energy-conserving 2D embodied artificial life simulator written in pure C (`-O3`, zero external dependencies) with a real-time browser viewer (`3,000–6,000+ steps/sec` on 1 CPU core).
 
-Organisms grow from a single primordial cell (`1G`) into articulated multicellular bodies with **8 specialized cell types** (including evolvable pure-RFT fins and venom/toxin glands), **continuous-time recurrent neural networks (CTRNN)**, **anisotropic resistive-force hydrodynamics**, **7-chemical cross-feeding metabolism (`C0–C6`)**, **persistent coral reef niche construction**, **ocean biomes with currents**, **selective environmental shocks**, and **kin-matched modular recombination**.
+Organisms grow from a single primordial cell (`1G`) into articulated multicellular bodies with **9 specialized cell types** (including slip-limited swimming cilia, evolvable pure-RFT fins, and venom/toxin glands), **continuous-time recurrent neural networks (CTRNN)**, **pure-physics Strang-split implicit Galerkin slender-rod hydrodynamics**, **7-chemical cross-feeding metabolism (`C0–C6`)**, **persistent coral reef niche construction**, **ocean biomes with currents**, **selective environmental shocks**, and **kin-matched modular recombination**.
 
 > **Run live in your browser (WebAssembly, zero install):** [`https://alife-osman.github.io/embodied-alife/`](https://alife-osman.github.io/embodied-alife/) (pass `?seed=101` to replay a specific seed!)
 
@@ -32,7 +32,7 @@ This compiles `embodied_server` (`-O3`), starts the local simulation server on `
 ```sh
 make test
 ```
-Runs **9/9 automated physics & conservation tests** (including creature-emitted toxins/venom + anti-splint and selective environmental shocks + v4 save/load):
+Runs **10/10 automated physics & conservation tests** (including creature-emitted toxins/venom + anti-splint, selective environmental shocks + v4 save/load, and v6 `Arm U+` pure-physics locomotion + `dt/2` convergence + active jaw cost):
 1. **Exact Energy Ledger Conservation** across `E0`, `E0m`, `E1`, `E2`, and exploit-probe modes (`rel|dE| ~ 1e-13`–`1e-16` over 1,000 steps; `< 1e-9` over 2,000,000 steps).
 2. **Newton-3rd-Law Anisotropic Swimming & Stereo Steering** (2-hinge CTRNN CPG oscillator).
 3. **Physical Armor vs. Soft-Core Contact Predation** (`~10×` armor protection, exact energy transfer + heat dissipation).
@@ -52,14 +52,16 @@ Logs population/trait trajectories, evolved fin `(span, stiffness)`, time-shift 
 
 ## Core Architecture
 
-- **7 Cell Types (`src/world.h`, `src/world.c`):**
+- **9 Cell Types (`src/world.h`, `src/world.c`):**
   - `G` **Gut** — catalyzes one of 7 conserved chemical substrates (`C0 → C1 → … → C6`) with exact `int64` molecule counts.
-  - `M` **Muscle** — drives articulated angular spine hinges with CFL-stable springs and anisotropic fluid propulsion.
+  - `M` **Muscle** — drives articulated viscoelastic spine hinges under pure Newton-3rd-law Strang-split implicit Galerkin RFT drag (zero external thrusters, zero global clock).
+  - `C` **Cilia** — slip-limited low-Re ciliary propulsion cell (`v_max = 0.65`) providing a 1-mutation larval motility ramp from `1G`, cleanly beaten and shed by larger undulatory muscle swimmers.
   - `E` **Eye** — directional raycast vision reading kin/non-kin `surface_tag` color, distance, and reef cover.
-  - `J` **Jaw** — contact predation (and coral-wall cracking) with exact energy efficiency (`0.70`) and heat dissipation.
-  - `A` **Armor** — heavy outer shell plates protecting internal soft cells (`~10×` predation attenuation).
+  - `J` **Jaw** — contact predation (and coral-wall cracking) with active jaw-clamping metabolic/drag cost (`out[3]`), tag specificity, and exact energy efficiency (`0.70`).
+  - `A` **Armor** — heavy outer shell plates protecting internal soft cells (`~10×` predation attenuation) and secreting calcified coral reefs (`out[4]`).
   - `B` **Brain** — expands the organism's CTRNN hidden neurons (`+2` per brain cell, 1-mutation NEAT-style complexification).
   - `F` **Fin** — 100% purely dissipative local-chord Resistive Force Theory (RFT) hydrofoil with CFL-stable viscoelastic hinge damping and evolvable `(span 1..8, stiffness 1..8)`.
+  - `T` **Toxin** — chemical defense / venom gland secreting short-lived energy-conserving toxin plumes (`100% → Heat H`) and inflicting contact venom pain on non-kin predators.
 - **Strict Conservation:** Every joule of inflow `I`, metabolic/mechanical heat `H`, senescence sink `S`, chemical potential, coral matrix potential, and organism energy `E` is tracked on an exact global energy ledger.
 - **Biomes & Niche Construction:** 3 spatial ocean biomes (Gyre currents, Reef shelf, Abyssal depths) plus organism-secreted persistent coral reefs that weather slowly back to heat.
 
