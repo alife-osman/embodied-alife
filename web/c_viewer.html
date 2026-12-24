@@ -1,0 +1,1827 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Embodied ALife — Native C Turbo Viewer</title>
+<style>
+  :root {
+    --bg: #05080d;
+    --panel: #0b111a;
+    --card: #101824;
+    --border: #1b2738;
+    --text: #e3ecf6;
+    --muted: #7f95b0;
+    --accent: #38d9a9;
+    --warn: #ffab40;
+    --danger: #ff5c7c;
+    --violet: #b97cff;
+    --cyan: #4dd0e1;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, monospace;
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+  }
+  #stage {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 10px;
+    background: radial-gradient(circle at center, #0a121d 0%, #04060a 100%);
+    position: relative;
+    min-width: 0;
+  }
+  #canvasWrap {
+    position: relative;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 24px 70px rgba(0,0,0,0.8), 0 0 0 1px rgba(56,217,169,0.12);
+  }
+  canvas#worldCanvas {
+    display: block;
+    width: min(88vh, calc(100vw - 405px));
+    height: min(88vh, calc(100vw - 405px));
+    cursor: crosshair;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  canvas#worldCanvas.dragging { cursor: grabbing; }
+  #hud {
+    position: absolute;
+    top: 10px; left: 10px; right: 10px;
+    background: rgba(6,10,16,0.84);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 7px;
+    padding: 6px 11px;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+    display: flex;
+    gap: 9px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  #hud span b { font-weight: 600; }
+  .c-acc { color: var(--accent); }
+  .c-warn { color: var(--warn); }
+  .c-vio { color: var(--violet); }
+  .c-cyn { color: var(--cyan); }
+  .c-red { color: var(--danger); }
+  #zoomBadge {
+    position: absolute;
+    bottom: 10px; right: 10px;
+    background: rgba(6,10,16,0.84);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 7px;
+    padding: 4px 8px;
+    font-size: 10.5px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  #zoomBadge button {
+    background: #172231; border: 1px solid #2b3c52; color: var(--text);
+    border-radius: 4px; padding: 2px 6px; font-size: 10.5px; cursor: pointer;
+  }
+  #cBadge {
+    position: absolute;
+    bottom: 10px; left: 10px;
+    background: rgba(16, 42, 35, 0.85);
+    border: 1px solid rgba(56, 217, 169, 0.45);
+    border-radius: 7px;
+    padding: 4px 9px;
+    font-size: 10.5px;
+    color: #9effe2;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+  #hint {
+    margin-top: 6px;
+    font-size: 11px;
+    color: var(--muted);
+    text-align: center;
+  }
+  aside {
+    width: 380px;
+    background: var(--panel);
+    border-left: 1px solid var(--border);
+    padding: 12px 14px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  h1 { margin: 0; font-size: 15px; color: #fff; display: flex; align-items: center; justify-content: space-between; }
+  .live-dot { font-size: 10px; color: var(--accent); background: rgba(56,217,169,0.14); border: 1px solid rgba(56,217,169,0.4); border-radius: 10px; padding: 1px 7px; }
+  .sub { font-size: 10.5px; color: var(--muted); margin-top: 2px; line-height: 1.38; }
+  .section {
+    border-top: 1px solid var(--border);
+    padding-top: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .sec-title {
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 700;
+  }
+  .btn-row { display: flex; gap: 5px; flex-wrap: wrap; }
+  button.ctrl {
+    flex: 1;
+    min-width: 48px;
+    background: #131d2b;
+    border: 1px solid #243347;
+    color: var(--text);
+    border-radius: 6px;
+    padding: 5px 6px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button.ctrl:hover { background: #1a2738; border-color: #324761; }
+  button.ctrl.primary { background: rgba(56,217,169,0.16); border-color: var(--accent); color: #b8ffea; }
+  button.ctrl.active { background: rgba(56,217,169,0.18); border-color: var(--accent); color: #c4ffee; }
+  select.ctrl {
+    width: 100%;
+    background: #131d2b;
+    border: 1px solid #243347;
+    color: var(--text);
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 11.5px;
+    font-family: inherit;
+  }
+  .slider-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 2px 8px;
+    font-size: 10.5px;
+    align-items: center;
+  }
+  .slider-row label { color: var(--muted); }
+  .slider-row span.val { color: var(--text); font-variant-numeric: tabular-nums; }
+  input[type="range"] { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); margin: 0; }
+  .switch-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px 10px;
+  }
+  .sw-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10.5px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 4px 7px;
+  }
+  .sw-item input { accent-color: var(--accent); cursor: pointer; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 7px 9px;
+    font-size: 10.5px;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
+  }
+  .card-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px 8px;
+    margin-top: 3px;
+  }
+  .kv { display: flex; justify-content: space-between; color: var(--muted); }
+  .kv b { color: var(--text); font-weight: 600; }
+  canvas.mini {
+    width: 100%;
+    background: #060b12;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    display: block;
+  }
+  .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .pill-group { display: flex; gap: 3px; }
+  .pill-btn {
+    background: #121c2a; border: 1px solid #243449; color: var(--muted);
+    border-radius: 4px; padding: 2px 6px; font-size: 9.5px; font-weight: 600; cursor: pointer;
+  }
+  .pill-btn.active { background: rgba(56,217,169,0.16); border-color: var(--accent); color: #c8ffee; }
+  .badge {
+    font-size: 9.5px; font-weight: 700; padding: 1px 6px; border-radius: 10px;
+    background: #152030; color: var(--muted); border: 1px solid #25364c; font-variant-numeric: tabular-nums;
+  }
+  .badge.bimodal { background: rgba(255,171,64,0.18); border-color: #ffab40; color: #ffd89b; }
+  .species-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .sp-card {
+    background: #0c131e; border: 1px solid var(--border); border-radius: 7px; padding: 5px;
+    cursor: pointer; transition: border-color 0.15s, background 0.15s;
+  }
+  .sp-card:hover { border-color: var(--accent); background: #111b2a; }
+  .sp-card.sel { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(56,217,169,0.3); }
+  .sp-card canvas { width: 100%; height: 48px; display: block; border-radius: 4px; background: #050910; }
+  .sp-meta { margin-top: 3px; font-size: 9.4px; color: var(--muted); display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+  .sp-meta b { color: var(--text); font-weight: 600; }
+  .legend { display: flex; justify-content: space-between; font-size: 9.8px; color: var(--muted); flex-wrap: wrap; gap: 4px; }
+  @media (max-width: 880px) {
+    body { flex-direction: column; height: auto; min-height: 100dvh; overflow-y: auto; }
+    #stage { flex: none; padding: 8px; width: 100%; }
+    canvas#worldCanvas { width: min(calc(100vw - 18px), 62dvh); height: min(calc(100vw - 18px), 62dvh); }
+    aside { width: 100%; border-left: none; border-top: 1px solid var(--border); overflow-y: visible; padding-bottom: 28px; }
+  }
+</style>
+</head>
+<body>
+<main id="stage">
+  <div id="canvasWrap">
+    <canvas id="worldCanvas" width="800" height="800"></canvas>
+    <div id="hud">
+      <span>t = <b id="hStep">0</b></span>
+      <span>Orgs <b id="hAlive" class="c-acc">0</b></span>
+      <span>Births <b id="hBirths" class="c-cyn">0</b></span>
+      <span>Kills <b id="hKills" class="c-red">0</b></span>
+      <span>MaxG <b id="hGen" class="c-vio">0</b></span>
+      <span>Bodies <b id="hBodyH" class="c-warn">0</b></span>
+      <span>|dE| <b id="hErr">0</b></span>
+    </div>
+    <div id="cBadge">C Engine: <b id="hSpeed">0</b> st/s</div>
+    <div id="zoomBadge">
+      <span id="zoomLabel">1.0×</span>
+      <button id="btnZoomOut">−</button>
+      <button id="btnZoomIn">+</button>
+      <button id="btnZoomReset">1:1</button>
+    </div>
+  </div>
+  <div id="hint">Native -O3 C Engine Streaming · Use Turbo 100×–400× to evolve 50k steps in seconds, then drop to 2× to watch!</div>
+</main>
+
+<aside>
+  <div>
+    <h1><span>Embodied ALife</span><span class="live-dot">NATIVE C -O3</span></h1>
+    <div class="sub">
+      Real-time browser viewer streamed from your local native C engine (up to ~4,000–6,000 steps/sec).
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="sec-title">Ecology &amp; Speed Control</div>
+    <select id="ecoSelect" class="ctrl">
+      <option value="E2" selected>E2 — Depletable + Cross-Feeding + Predation</option>
+      <option value="E1">E1 — Depletable + Cross-Feeding (Grazers Only)</option>
+      <option value="E0m">E0m — Clamped Moving Patches (Abiotic Control)</option>
+      <option value="E0">E0 — Clamped Static Fields</option>
+    </select>
+    <select id="founderSelect" class="ctrl">
+      <option value="primordial" selected>Founders: Primordial 1-Cell (De Novo)</option>
+      <option value="seeded">Founders: Seeded Swimmers + Predators</option>
+    </select>
+    <select id="scaleSelect" class="ctrl">
+      <option value="2" selected>World: 2× Large (1280² · max 1440 · μ=0.02)</option>
+      <option value="1">World: 1× Standard (640² · max 360 · μ=0.06)</option>
+    </select>
+    <select id="inflowSelect" class="ctrl">
+      <option value="2" selected>Food: Many Faint Wisps (64 Puffs · Zero Dogpiles)</option>
+      <option value="0">Food: Archipelago Islands (Boom–Drought Oases)</option>
+      <option value="1">Food: Open Ocean (Uniform Dispersed Rain)</option>
+    </select>
+    <div class="btn-row">
+      <button id="btnPlay" class="ctrl primary">Pause</button>
+      <button id="btnReset" class="ctrl">Reset</button>
+      <button id="btnFollow" class="ctrl">Follow: OFF</button>
+    </div>
+    <div class="btn-row" style="align-items:center">
+      <span style="font-size:10.5px;color:var(--muted);flex:0 0 auto">Seed</span>
+      <input id="seedInput" type="text" placeholder="random" class="ctrl" style="flex:1;min-width:0;padding:4px 6px;font-size:10.5px;font-family:monospace" title="Enter an integer seed to replay an exact run, or leave blank for random">
+      <button id="btnReplaySeed" class="ctrl" style="flex:0 0 auto;padding:5px 8px" title="Reset using the seed shown in the box">Replay</button>
+    </div>
+    <div class="btn-row" style="align-items:center">
+      <button id="btnSaveSnap" class="ctrl" style="flex:0 0 auto;padding:5px 8px">Save</button>
+      <select id="snapSelect" class="ctrl" style="flex:1;min-width:0;padding:4px 6px;font-size:10.5px">
+        <option value="">(no snapshots)</option>
+      </select>
+      <button id="btnLoadSnap" class="ctrl" style="flex:0 0 auto;padding:5px 8px">Load</button>
+    </div>
+    <div class="btn-row">
+      <button class="ctrl spd-btn active" data-spf="2">2×</button>
+      <button class="ctrl spd-btn" data-spf="10">10×</button>
+      <button class="ctrl spd-btn" data-spf="50">50×</button>
+      <button class="ctrl spd-btn" data-spf="150">150×</button>
+      <button class="ctrl spd-btn" data-spf="350">350×</button>
+    </div>
+    <div class="slider-row">
+      <label>Steps / Frame (Native C)</label><span class="val" id="vSpf">2</span>
+      <input type="range" id="slSpf" min="1" max="500" step="1" value="2" />
+    </div>
+    <div class="slider-row">
+      <label>Nutrient Clouds Opacity</label><span class="val" id="vChemOp">30%</span>
+      <input type="range" id="slChemOp" min="0" max="100" step="5" value="30" />
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="sec-title">Live C Engine Factor Switches</div>
+    <div class="switch-grid">
+      <label class="sw-item"><span>A2 Expand</span><input type="checkbox" id="swA2" checked /></label>
+      <label class="sw-item"><span>B1 Predation</span><input type="checkbox" id="swB1" checked /></label>
+      <label class="sw-item"><span>B2 Depletable</span><input type="checkbox" id="swB2" checked /></label>
+      <label class="sw-item"><span>B3 CrossFeed</span><input type="checkbox" id="swB3" checked /></label>
+      <label class="sw-item"><span>Orbit Islands</span><input type="checkbox" id="swOrbit" checked /></label>
+      <label class="sw-item"><span>Radial / Seg</span><input type="checkbox" id="swRadial" checked /></label>
+      <label class="sw-item"><span>Gated Eyes</span><input type="checkbox" id="swGated" checked /></label>
+      <label class="sw-item"><span>Coral Reefs</span><input type="checkbox" id="swNiche" checked /></label>
+      <label class="sw-item"><span>Recomb</span><input type="checkbox" id="swRecomb" checked /></label>
+      <label class="sw-item"><span>Stretch CPG</span><input type="checkbox" id="swStretch" /></label>
+      <label class="sw-item"><span>Biomes</span><input type="checkbox" id="swBiomes" checked /></label>
+      <label class="sw-item"><span>X1 Exploit</span><input type="checkbox" id="swX1" /></label>
+      <label class="sw-item"><span>Vision Rays</span><input type="checkbox" id="swRays" checked /></label>
+      <label class="sw-item"><span>Enzyme Colors</span><input type="checkbox" id="swGutCol" checked /></label>
+    </div>
+    <div class="slider-row">
+      <label>Physiology Allocation α</label><span class="val" id="vAlpha">1.40</span>
+      <input type="range" id="slAlpha" min="0.00" max="2.50" step="0.10" value="1.40" />
+    </div>
+    <div class="slider-row">
+      <label>C1 Mutation Rate μ</label><span class="val" id="vMu">0.020</span>
+      <input type="range" id="slMu" min="0.000" max="0.200" step="0.005" value="0.020" />
+    </div>
+    <div class="slider-row">
+      <label>A3 Pleiotropy ε</label><span class="val" id="vA3">0.00</span>
+      <input type="range" id="slA3" min="0.00" max="1.00" step="0.05" value="0.00" />
+    </div>
+    <div class="slider-row">
+      <label>C1 Horizontal Mixing h</label><span class="val" id="vHmix">0.00</span>
+      <input type="range" id="slHmix" min="0.00" max="0.80" step="0.05" value="0.00" />
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="sec-title">Canvas Tools</div>
+    <div class="btn-row">
+      <button class="ctrl tool-btn active" data-tool="inspect">Inspect</button>
+      <button class="ctrl tool-btn" data-tool="grazer">+ Grazer</button>
+      <button class="ctrl tool-btn" data-tool="pred">+ Predator</button>
+      <button class="ctrl tool-btn" data-tool="feed">Feed</button>
+      <button class="ctrl tool-btn" data-tool="pan">Pan</button>
+    </div>
+    <div class="legend">
+      <span style="color:#2de39a">● Gut</span>
+      <span style="color:#4dd0e1">● Muscle</span>
+      <span style="color:#ffffff">● Eye</span>
+      <span style="color:#ff5c7c">● Jaw</span>
+      <span style="color:#ffd166">● Armor</span>
+      <span style="color:#b97cff">● Brain</span>
+      <span style="color:#7ee8fa">● Fin</span>
+    </div>
+    <div class="legend" style="margin-top:2px;font-size:9px;opacity:0.9">
+      <span style="color:var(--muted)">Gut C:</span>
+      <span style="color:#2de39a">●0</span>
+      <span style="color:#b7f23a">●1</span>
+      <span style="color:#ff9f2e">●2</span>
+      <span style="color:#ff6b6b">●3</span>
+      <span style="color:#f056c7">●4</span>
+      <span style="color:#4d88ff">●5</span>
+      <span style="color:#e63956">●6</span>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="sec-head">
+      <div class="sec-title">Predation Factor Histogram</div>
+      <div class="pill-group">
+        <button class="pill-btn active" id="btnHistDiet">Diet</button>
+        <button class="pill-btn" id="btnHistAnat">Anat</button>
+        <span class="badge" id="bimodalBadge">b=0.00</span>
+      </div>
+    </div>
+    <canvas id="predHistCanvas" class="mini" width="350" height="84"></canvas>
+    <div class="legend" id="predHistStats">
+      <span style="color:#38d9a9">Grazer 0%</span>
+      <span style="color:#ffab40">Omniv 0%</span>
+      <span style="color:#ff5c7c">Pred 0%</span>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="sec-head">
+      <div class="sec-title">Dominant Species Gallery</div>
+      <span style="font-size:9.5px;color:var(--muted)">click to inspect</span>
+    </div>
+    <div id="speciesGrid" class="species-grid"></div>
+  </div>
+
+  <div class="section">
+    <div class="sec-title">Live CTRNN Brain &amp; Organism Inspector</div>
+    <canvas id="brainCanvas" class="mini" width="350" height="126"></canvas>
+    <div class="card" id="orgCard">
+      Click any creature to inspect its live C-engine CTRNN brain, enzymes, lineage, and energy budget.
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="sec-head">
+      <div class="sec-title">Evolutionary Diversity &amp; LV Cycles</div>
+      <div class="pill-group">
+        <button class="pill-btn active" id="btnSparkAct">Act</button>
+        <button class="pill-btn" id="btnSparkLV">LV</button>
+        <button class="pill-btn" id="btnSparkPhase">Phase</button>
+        <button class="pill-btn" id="btnSparkClades">Clades</button>
+      </div>
+    </div>
+    <canvas id="sparkCanvas" class="mini" width="350" height="96"></canvas>
+    <div class="legend" id="sparkLegend">
+      <span style="color:#38d9a9">● Alive</span>
+      <span style="color:#4dd0e1">● Swim%</span>
+      <span style="color:#ffab40">● Body</span>
+      <span style="color:#b97cff">● Met</span>
+      <span style="color:#ff5c7c">● Pred%</span>
+    </div>
+  </div>
+</aside>
+
+<script>
+(() => {
+  'use strict';
+
+  const canvas = document.getElementById('worldCanvas');
+  const ctx = canvas.getContext('2d');
+  const brainCanvas = document.getElementById('brainCanvas');
+  const bctx = brainCanvas.getContext('2d');
+  const sparkCanvas = document.getElementById('sparkCanvas');
+  const sctx = sparkCanvas.getContext('2d');
+  const predHistCanvas = document.getElementById('predHistCanvas');
+  const pctx = predHistCanvas.getContext('2d');
+
+  let GRID_N = 128, W = 1280.0;
+  const MAX_SENS = 11;
+  const CELL_GUT = 0, CELL_MUSCLE = 1, CELL_EYE = 2, CELL_JAW = 3, CELL_ARMOR = 4, CELL_BRAIN = 5, CELL_FIN = 6;
+  const CELL_COLORS = ['#2de39a', '#4dd0e1', '#eef7ff', '#ff5c7c', '#ffd166', '#b97cff', '#7ee8fa'];
+  const CELL_NAMES  = ['GUT', 'MUSCLE', 'EYE', 'JAW', 'ARMOR', 'BRAIN', 'FIN'];
+  // Distinct bioluminescent spectrum by GUT enzyme substrate C0..C6 (emerald -> lime -> tangerine -> coral -> magenta -> cobalt -> ruby!)
+  const GUT_PALETTE = [
+    { fill: '#2de39a', halo: 'rgba(45,227,154,0.22)',  core: '#d6fff0' }, // C0 (primary autotroph)
+    { fill: '#b7f23a', halo: 'rgba(183,242,58,0.24)',  core: '#f4ffd4' }, // C1 (secondary)
+    { fill: '#ff9f2e', halo: 'rgba(255,159,46,0.25)',  core: '#fff0d6' }, // C2 (tertiary)
+    { fill: '#ff6b6b', halo: 'rgba(255,107,107,0.25)', core: '#ffe0e0' }, // C3 (quaternary)
+    { fill: '#f056c7', halo: 'rgba(240,86,199,0.25)',  core: '#ffd9f5' }, // C4 (5th tier)
+    { fill: '#4d88ff', halo: 'rgba(77,136,255,0.26)',  core: '#dce9ff' }, // C5 (6th tier)
+    { fill: '#e63956', halo: 'rgba(230,57,86,0.27)',   core: '#ffd1da' }, // C6 (carrion / carnivore)
+    { fill: '#9aa8bd', halo: 'rgba(154,168,189,0.18)', core: '#e6edf7' }  // C7 (inert fallback)
+  ];
+
+  function clamp(x, lo, hi) { return x < lo ? lo : (x > hi ? hi : x); }
+  function wrapPos(x) { let r = x % W; return r < 0 ? r + W : r; }
+  function wrapDelta(d) { if (d > W * 0.5) return d - W; if (d < -W * 0.5) return d + W; return d; }
+
+  const ui = {
+    spf: 2, chemOpacity: 0.30, predHistMode: 'diet', sparkMode: 'act',
+    paused: false, showRays: true, gutColors: true, followSel: false, tool: 'inspect',
+    orbitOn: true
+  };
+
+  function organismGutColor(o) {
+    let counts = null, firstSub = -1;
+    for (const c of o.cells) {
+      if (c.type !== CELL_GUT) continue;
+      const sub = c.paramA & 7;
+      if (firstSub < 0) firstSub = sub;
+      if (!counts) counts = new Uint8Array(8);
+      counts[sub]++;
+    }
+    if (firstSub >= 0) {
+      let bestSub = firstSub, bestCnt = counts[firstSub];
+      for (const c of o.cells) {
+        if (c.type !== CELL_GUT) continue;
+        const sub = c.paramA & 7;
+        if (counts[sub] > bestCnt) { bestCnt = counts[sub]; bestSub = sub; }
+      }
+      const gp = GUT_PALETTE[bestSub] || GUT_PALETTE[0];
+      return { col: gp.fill, core: gp.core };
+    }
+    const r0 = o.cells[0];
+    const col = (r0 && CELL_COLORS[r0.type]) ? CELL_COLORS[r0.type] : '#ff5c7c';
+    return { col, core: '#fff5f7' };
+  }
+
+  let state = {
+    stepCount: 0, alive: 0, births: 0, deaths: 0, maxGen: 0, kills: 0,
+    relErr: 0, stepMs: 0, stepsRun: 0, islands: [],
+    orgs: [], selBrain: null
+  };
+  let selectedId = -1;
+  let history = [];
+  let lvHistory = [];
+  let lastLvStep = -1000;
+  let cladeHistory = [];
+  let lastCladeStep = -1000;
+  let cladeBucket = 250;
+  let cladeHoverIdx = -1;
+  const cladeTotals = new Map();
+  const cladeFirstSeen = new Map();
+  const prevOrgPos = new Map();
+  let prevKillsCount = -1;
+  const killFx = [];
+  const trails = new Map();
+  let camX = W * 0.5, camY = W * 0.5, camZoom = 1.0;
+
+  const chemCanvas = document.createElement('canvas');
+  chemCanvas.width = GRID_N; chemCanvas.height = GRID_N;
+  const chemCtx = chemCanvas.getContext('2d');
+  let chemImg = chemCtx.createImageData(GRID_N, GRID_N);
+
+  const marineSnow = Array.from({ length: 180 }, () => ({
+    x: Math.random() * 1280, y: Math.random() * 1280,
+    vx: (Math.random() - 0.5) * 0.06, vy: (Math.random() - 0.5) * 0.06,
+    r: 0.7 + Math.random() * 1.4, a: 0.08 + Math.random() * 0.16, ph: Math.random() * 6.28
+  }));
+
+  // =========================================================================
+  // Binary Frame Decoder (matches src/c_server.c EMB2 dynamic-scale protocol)
+  // =========================================================================
+  function decodeFrame(buf) {
+    const dv = new DataView(buf);
+    const u8 = new Uint8Array(buf);
+    let p = 0;
+    const magic = dv.getUint32(p, true); p += 4;
+    if (magic !== 0x454D4232) return false;
+
+    const newW = dv.getFloat32(p, true); p += 4;
+    const newGN = dv.getInt32(p, true); p += 4;
+    const nIslands = dv.getInt32(p, true); p += 4;
+    if (newW !== W || newGN !== GRID_N) {
+      W = newW; GRID_N = newGN;
+      camX = W * 0.5; camY = W * 0.5;
+      chemCanvas.width = GRID_N; chemCanvas.height = GRID_N;
+      chemImg = chemCtx.createImageData(GRID_N, GRID_N);
+    }
+
+    state.stepCount = dv.getInt32(p, true); p += 4;
+    state.alive     = dv.getInt32(p, true); p += 4;
+    state.births    = dv.getInt32(p, true); p += 4;
+    state.deaths    = dv.getInt32(p, true); p += 4;
+    state.maxGen    = dv.getInt32(p, true); p += 4;
+    state.kills     = dv.getInt32(p, true); p += 4;
+    state.relErr    = dv.getFloat32(p, true); p += 4;
+    state.stepMs    = dv.getFloat32(p, true); p += 4;
+    state.stepsRun  = dv.getInt32(p, true); p += 4;
+    const hasSel    = dv.getInt32(p, true); p += 4;
+
+    state.islands = [];
+    for (let i = 0; i < nIslands; i++) {
+      const rawX = dv.getFloat32(p, true); p += 4;
+      const rawY = dv.getFloat32(p, true); p += 4;
+      let istate = 1, ix = rawX, iy = rawY;
+      if (rawX < 0)      { istate = 0; ix = -rawX - 1.0; } // Dormant drought
+      else if (rawY < 0) { istate = 2; iy = -rawY - 1.0; } // Persistent Cradle Reef
+      state.islands.push([ix, iy, istate]);
+    }
+
+    // 1. Pre-tonemapped 64x64 RGB chemistry
+    const imgD = chemImg.data;
+    for (let i = 0; i < GRID_N * GRID_N; i++) {
+      imgD[i * 4 + 0] = u8[p++];
+      imgD[i * 4 + 1] = u8[p++];
+      imgD[i * 4 + 2] = u8[p++];
+      imgD[i * 4 + 3] = 255;
+    }
+    chemCtx.putImageData(chemImg, 0, 0);
+
+    // 2. Organisms
+    const orgs = [];
+    const aliveIds = new Set();
+    for (let oi = 0; oi < state.alive; oi++) {
+      const id         = dv.getInt32(p, true); p += 4;
+      const founderId  = dv.getInt32(p, true); p += 4;
+      const generation = dv.getInt32(p, true); p += 4;
+      const bodyHash   = dv.getUint32(p, true); p += 4;
+      const metHash    = dv.getUint32(p, true); p += 4;
+      const heading    = dv.getFloat32(p, true); p += 4;
+      const E          = dv.getFloat32(p, true); p += 4;
+      const thetaRep   = dv.getFloat32(p, true); p += 4;
+      const eChem      = dv.getFloat32(p, true); p += 4;
+      const ePred      = dv.getFloat32(p, true); p += 4;
+      const out3       = dv.getFloat32(p, true); p += 4;
+      const mark0      = dv.getFloat32(p, true); p += 4;
+      const nCells     = u8[p++];
+      const targetCells= u8[p++];
+      const nHidden    = u8[p++];
+      const surfaceTag = u8[p++];
+      const nBonds     = u8[p++];
+      p += 3; // align
+
+      const cells = [];
+      for (let k = 0; k < nCells; k++) {
+        const x = dv.getFloat32(p, true); p += 4;
+        const y = dv.getFloat32(p, true); p += 4;
+        const radius = dv.getFloat32(p, true); p += 4;
+        const lastAct = dv.getFloat32(p, true); p += 4;
+        const rayDx = dv.getFloat32(p, true); p += 4;
+        const rayDy = dv.getFloat32(p, true); p += 4;
+        const rayDist = dv.getFloat32(p, true); p += 4;
+        const type = u8[p++];
+        const side = dv.getInt8(p++);
+        const paramA = u8[p++];
+        const paramB = u8[p++];
+        cells.push({ x, y, radius, lastAct, rayDx, rayDy, rayDist, type, side, paramA, paramB });
+      }
+      const bonds = [];
+      for (let bi = 0; bi < nBonds; bi++) {
+        const a = u8[p++], b = u8[p++];
+        bonds.push({ a, b });
+      }
+      while (p & 3) p++;
+
+      aliveIds.add(id);
+      if (ui.spf <= 12 && cells.length > 0) {
+        let tr = trails.get(id);
+        if (!tr) { tr = []; trails.set(id, tr); }
+        const tailC = cells[cells.length - 1];
+        tr.push([tailC.x, tailC.y]);
+        if (tr.length > 14) tr.shift();
+      }
+      orgs.push({
+        id, founderId, generation, bodyHash, metHash, heading, E, thetaRep,
+        eChem, ePred, out3, mark0, targetCells, nHidden, surfaceTag, cells, bonds
+      });
+    }
+    state.orgs = orgs;
+    if (ui.spf > 12) trails.clear();
+    else for (const tid of trails.keys()) if (!aliveIds.has(tid)) trails.delete(tid);
+
+    // Detect real predation kills since previous frame and spawn bite/chomp bursts!
+    const dk = (prevKillsCount >= 0) ? (state.kills - prevKillsCount) : 0;
+    if (dk > 0 && ui.spf <= 60 && prevOrgPos.size > 0) {
+      const jaws = [];
+      for (const o of orgs) {
+        for (const c of o.cells) if (c.type === CELL_JAW) jaws.push(c);
+      }
+      if (jaws.length > 0) {
+        const vanished = [];
+        for (const [oid, info] of prevOrgPos.entries()) {
+          if (aliveIds.has(oid)) continue;
+          let bestD2 = 75 * 75;
+          for (const j of jaws) {
+            const d2 = wrapDelta(j.x - info.x) ** 2 + wrapDelta(j.y - info.y) ** 2;
+            if (d2 < bestD2) bestD2 = d2;
+          }
+          if (bestD2 < 75 * 75) vanished.push({ x: info.x, y: info.y, col: info.col, core: info.core, d2: bestD2 });
+        }
+        vanished.sort((a, b) => a.d2 - b.d2);
+        const nSpawn = Math.min(dk, vanished.length, 6);
+        for (let k = 0; k < nSpawn; k++) {
+          const v = vanished[k];
+          const parts = [];
+          for (let i = 0; i < 7; i++) {
+            const ang = (i / 7) * Math.PI * 2 + (Math.random() - 0.5) * 0.7;
+            const spd = 0.65 + Math.random() * 1.15;
+            parts.push({ dx: 0, dy: 0, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, sz: 1.4 + Math.random() * 1.6, hot: (i & 1) === 0 });
+          }
+          killFx.push({ x: v.x, y: v.y, col: v.col, core: v.core, age: 0, life: 24, parts });
+          if (killFx.length > 28) killFx.shift();
+        }
+      }
+    }
+    prevKillsCount = state.kills;
+    prevOrgPos.clear();
+    for (const o of orgs) {
+      if (o.cells.length === 0) continue;
+      const r0 = o.cells[0];
+      const gc = organismGutColor(o);
+      prevOrgPos.set(o.id, { x: r0.x, y: r0.y, col: gc.col, core: gc.core });
+    }
+
+    // 3. Selected organism CTRNN
+    if (hasSel) {
+      const H = dv.getInt32(p, true); p += 4;
+      const sens = new Float32Array(MAX_SENS);
+      for (let j = 0; j < MAX_SENS; j++) { sens[j] = dv.getFloat32(p, true); p += 4; }
+      const h = new Float32Array(H);
+      for (let i = 0; i < H; i++) { h[i] = dv.getFloat32(p, true); p += 4; }
+      const out = new Float32Array(4);
+      for (let oi = 0; oi < 4; oi++) { out[oi] = dv.getFloat32(p, true); p += 4; }
+      const wIn = Array.from({ length: H }, () => {
+        const r = new Float32Array(MAX_SENS);
+        for (let j = 0; j < MAX_SENS; j++) { r[j] = dv.getFloat32(p, true); p += 4; }
+        return r;
+      });
+      const wRec = Array.from({ length: H }, () => {
+        const r = new Float32Array(H);
+        for (let k = 0; k < H; k++) { r[k] = dv.getFloat32(p, true); p += 4; }
+        return r;
+      });
+      const wOut = Array.from({ length: 4 }, () => {
+        const r = new Float32Array(H);
+        for (let i = 0; i < H; i++) { r[i] = dv.getFloat32(p, true); p += 4; }
+        return r;
+      });
+      state.selBrain = { H, sens, h, out, wIn, wRec, wOut };
+    } else {
+      state.selBrain = null;
+    }
+    if (selectedId < 0 && orgs.length > 0) selectedId = orgs[0].id;
+    return true;
+  }
+
+  // =========================================================================
+  // Organic Renderer (same sleek visuals as standalone viewer!)
+  // =========================================================================
+  function predFactorOf(o, mode) {
+    if (mode === 'anat') {
+      let nj = 0, ng = 0;
+      for (const c of o.cells) { if (c.type === CELL_JAW) nj++; else if (c.type === CELL_GUT) ng++; }
+      return (nj + ng > 0) ? nj / (nj + ng) : 0.0;
+    }
+    const tot = o.eChem + o.ePred;
+    return tot >= 5.0 ? (o.ePred / tot) : null;
+  }
+  function organismHue(o) {
+    return predFactorOf(o, 'anat') > 0.01 ? (344 + (o.surfaceTag % 26)) % 360 : (155 + (o.surfaceTag * 53) % 145);
+  }
+
+  function drawOrganismBody(gCtx, o, mapPt, sc, isSel, drawExtras, useGutColors = true) {
+    const tagHue = organismHue(o);
+    if (drawExtras && ui.spf <= 12) {
+      const tr = trails.get(o.id);
+      if (tr && tr.length > 2) {
+        for (let ti = 1; ti < tr.length; ti++) {
+          const p0 = tr[ti - 1], p1 = tr[ti];
+          if (Math.abs(p1[0] - p0[0]) > W * 0.4 || Math.abs(p1[1] - p0[1]) > W * 0.4) continue;
+          const [x0, y0] = mapPt(p0[0], p0[1]);
+          const [x1, y1] = mapPt(p1[0], p1[1]);
+          const frac = ti / tr.length;
+          gCtx.strokeStyle = `hsla(${tagHue}, 74%, 62%, ${(frac * frac * (isSel ? 0.36 : 0.16)).toFixed(3)})`;
+          gCtx.lineWidth = Math.max(0.8, (1.1 + 2.8 * frac) * sc * 0.44);
+          gCtx.beginPath(); gCtx.moveTo(x0, y0); gCtx.lineTo(x1, y1); gCtx.stroke();
+        }
+      }
+    }
+    if (drawExtras && ui.showRays) {
+      for (const c of o.cells) {
+        if (c.type !== CELL_EYE) continue;
+        const [cx, cy] = mapPt(c.x, c.y);
+        const hit = c.lastAct > 0.12;
+        if (!hit && !isSel) continue;
+        gCtx.strokeStyle = hit ? `rgba(255,184,96,${(0.12 + 0.36 * c.lastAct).toFixed(3)})` : 'rgba(130,215,255,0.18)';
+        gCtx.lineWidth = hit ? 1.15 : 0.85;
+        gCtx.beginPath(); gCtx.moveTo(cx, cy);
+        gCtx.lineTo(cx + c.rayDx * c.rayDist * sc, cy + c.rayDy * c.rayDist * sc);
+        gCtx.stroke();
+      }
+    }
+    const r0 = o.cells[0];
+    const [rx, ry] = mapPt(r0.x, r0.y);
+    const pts = o.cells.map((c, idx) => idx === 0 ? [rx, ry] : [rx + wrapDelta(c.x - r0.x) * sc, ry + wrapDelta(c.y - r0.y) * sc]);
+
+    const spineIdx = [];
+    for (let k = 0; k < o.cells.length; k++) if (o.cells[k].side === 0 && o.cells[k].type !== CELL_JAW) spineIdx.push(k);
+
+    if (spineIdx.length >= 2) {
+      const leftPts = [], rightPts = [];
+      for (let si = 0; si < spineIdx.length; si++) {
+        const p = pts[spineIdx[si]];
+        const pPrev = si > 0 ? pts[spineIdx[si - 1]] : p;
+        const pNext = si < spineIdx.length - 1 ? pts[spineIdx[si + 1]] : p;
+        let tx = pNext[0] - pPrev[0], ty = pNext[1] - pPrev[1];
+        const tl = Math.hypot(tx, ty) + 1e-5; tx /= tl; ty /= tl;
+        const nx = -ty, ny = tx;
+        const tFrac = si / (spineIdx.length - 1);
+        const taper = (si === 0) ? 1.48 : (1.52 - 0.58 * tFrac);
+        const halfW = o.cells[spineIdx[si]].radius * taper * sc;
+        leftPts.push([p[0] + nx * halfW, p[1] + ny * halfW]);
+        rightPts.push([p[0] - nx * halfW, p[1] - ny * halfW]);
+      }
+      gCtx.beginPath();
+      gCtx.moveTo(leftPts[0][0], leftPts[0][1]);
+      for (let i = 1; i < leftPts.length; i++) {
+        gCtx.quadraticCurveTo(leftPts[i - 1][0], leftPts[i - 1][1], 0.5 * (leftPts[i - 1][0] + leftPts[i][0]), 0.5 * (leftPts[i - 1][1] + leftPts[i][1]));
+      }
+      const lastL = leftPts[leftPts.length - 1], lastR = rightPts[rightPts.length - 1];
+      const tailP = pts[spineIdx[spineIdx.length - 1]], preTail = pts[spineIdx[spineIdx.length - 2]];
+      let tdx = tailP[0] - preTail[0], tdy = tailP[1] - preTail[1];
+      const tdl = Math.hypot(tdx, tdy) + 1e-5; tdx /= tdl; tdy /= tdl;
+      gCtx.lineTo(lastL[0], lastL[1]);
+      gCtx.quadraticCurveTo(tailP[0] + tdx * 5.8 * sc, tailP[1] + tdy * 5.8 * sc, lastR[0], lastR[1]);
+      for (let i = rightPts.length - 2; i >= 0; i--) {
+        gCtx.quadraticCurveTo(rightPts[i + 1][0], rightPts[i + 1][1], 0.5 * (rightPts[i + 1][0] + rightPts[i][0]), 0.5 * (rightPts[i + 1][1] + rightPts[i][1]));
+      }
+      const headP = pts[spineIdx[0]], nextP = pts[spineIdx[1]];
+      let hdx = headP[0] - nextP[0], hdy = headP[1] - nextP[1];
+      const hdl = Math.hypot(hdx, hdy) + 1e-5; hdx /= hdl; hdy /= hdl;
+      gCtx.quadraticCurveTo(headP[0] + hdx * 6.8 * sc, headP[1] + hdy * 6.8 * sc, leftPts[0][0], leftPts[0][1]);
+      gCtx.closePath();
+      gCtx.fillStyle = `hsla(${tagHue}, 74%, 56%, ${isSel ? 0.30 : 0.21})`; gCtx.fill();
+      gCtx.strokeStyle = `hsla(${tagHue}, 86%, 72%, ${isSel ? 0.65 : 0.38})`;
+      gCtx.lineWidth = Math.max(0.9, 1.15 * sc * 0.72); gCtx.stroke();
+    } else {
+      gCtx.fillStyle = `hsla(${tagHue}, 72%, 56%, 0.22)`;
+      gCtx.strokeStyle = `hsla(${tagHue}, 84%, 72%, 0.42)`;
+      gCtx.lineWidth = Math.max(0.9, 1.0 * sc * 0.7);
+      for (let k = 0; k < o.cells.length; k++) {
+        gCtx.beginPath(); gCtx.arc(pts[k][0], pts[k][1], o.cells[k].radius * 1.48 * sc, 0, Math.PI * 2);
+        gCtx.fill(); gCtx.stroke();
+      }
+    }
+
+    // Radial umbrella
+    const radSpokes = [];
+    for (let k = 0; k < o.cells.length; k++) if (o.cells[k].side >= 2) radSpokes.push(pts[k]);
+    if (radSpokes.length >= 3) {
+      gCtx.beginPath(); gCtx.moveTo(radSpokes[0][0], radSpokes[0][1]);
+      for (let i = 1; i < radSpokes.length; i++) gCtx.lineTo(radSpokes[i][0], radSpokes[i][1]);
+      gCtx.closePath();
+      gCtx.fillStyle = `hsla(${tagHue}, 74%, 58%, 0.16)`; gCtx.fill();
+      gCtx.strokeStyle = `hsla(${tagHue}, 82%, 72%, 0.32)`; gCtx.lineWidth = Math.max(0.8, sc * 0.65); gCtx.stroke();
+    }
+
+    for (const b of o.bonds) {
+      const ca = o.cells[b.a], cb = o.cells[b.b];
+      if (!ca || !cb) continue;
+      if (!(ca.side === 0 && cb.side === 0 && spineIdx.length >= 2)) {
+        gCtx.strokeStyle = `hsla(${tagHue}, 75%, 64%, 0.24)`;
+        gCtx.lineWidth = Math.max(1.8, 6.2 * sc);
+        gCtx.beginPath(); gCtx.moveTo(pts[b.a][0], pts[b.a][1]); gCtx.lineTo(pts[b.b][0], pts[b.b][1]); gCtx.stroke();
+      }
+      const act = Math.abs(cb.lastAct);
+      gCtx.strokeStyle = (ca.type === CELL_MUSCLE || cb.type === CELL_MUSCLE)
+        ? `rgba(120,238,250,${(0.34 + 0.48 * act).toFixed(3)})`
+        : `hsla(${tagHue}, 76%, 76%, 0.34)`;
+      gCtx.lineWidth = Math.max(1.0, (ca.side === 0 && cb.side === 0 ? 2.1 : 1.1) * sc * 0.68);
+      gCtx.beginPath(); gCtx.moveTo(pts[b.a][0], pts[b.a][1]); gCtx.lineTo(pts[b.b][0], pts[b.b][1]); gCtx.stroke();
+    }
+
+    if (isSel) {
+      gCtx.strokeStyle = 'rgba(56,217,169,0.88)'; gCtx.lineWidth = 1.8; gCtx.setLineDash([5, 4]);
+      gCtx.beginPath(); gCtx.arc(rx, ry, 25 * sc, 0, Math.PI * 2); gCtx.stroke(); gCtx.setLineDash([]);
+    }
+
+    for (let k = 0; k < o.cells.length; k++) {
+      const c = o.cells[k], [cx, cy] = pts[k], rad = c.radius * sc;
+      const cHead = (c.side >= 2) ? Math.atan2(cy - ry, cx - rx) : o.heading;
+      if (c.type === CELL_ARMOR) {
+        gCtx.beginPath();
+        for (let s = 0; s < 6; s++) {
+          const a = cHead + s * Math.PI / 3;
+          const px = cx + Math.cos(a) * rad * 1.12, py = cy + Math.sin(a) * rad * 1.12;
+          if (s === 0) gCtx.moveTo(px, py); else gCtx.lineTo(px, py);
+        }
+        gCtx.closePath();
+        gCtx.fillStyle = 'rgba(255,206,92,0.86)'; gCtx.fill();
+        gCtx.strokeStyle = '#fff5d4'; gCtx.lineWidth = Math.max(0.8, 1.1 * sc * 0.65); gCtx.stroke();
+      } else if (c.type === CELL_JAW) {
+        const open = 0.22 + 0.38 * (1 - clamp(o.out3, -1, 1) * 0.5);
+        for (const sgn of [-1, 1]) {
+          gCtx.beginPath();
+          const a0 = cHead + sgn * 1.35, a1 = cHead + sgn * open;
+          gCtx.moveTo(cx + Math.cos(a0) * rad * 0.72, cy + Math.sin(a0) * rad * 0.72);
+          gCtx.quadraticCurveTo(
+            cx + Math.cos(cHead + sgn * (open + 0.55)) * rad * 1.38,
+            cy + Math.sin(cHead + sgn * (open + 0.55)) * rad * 1.38,
+            cx + Math.cos(a1) * rad * 1.82, cy + Math.sin(a1) * rad * 1.82
+          );
+          gCtx.lineTo(cx + Math.cos(cHead) * rad * 0.45, cy + Math.sin(cHead) * rad * 0.45);
+          gCtx.closePath();
+          gCtx.fillStyle = 'rgba(255,86,120,0.92)'; gCtx.fill();
+          gCtx.strokeStyle = 'rgba(255,224,232,0.72)'; gCtx.lineWidth = Math.max(0.6, 0.85 * sc * 0.6); gCtx.stroke();
+        }
+      } else if (c.type === CELL_EYE) {
+        gCtx.fillStyle = '#edf8ff'; gCtx.beginPath(); gCtx.arc(cx, cy, rad * 0.90, 0, Math.PI * 2); gCtx.fill();
+        gCtx.fillStyle = '#06111e'; gCtx.beginPath();
+        gCtx.arc(cx + Math.cos(cHead) * rad * 0.30, cy + Math.sin(cHead) * rad * 0.30, rad * 0.46, 0, Math.PI * 2); gCtx.fill();
+        gCtx.fillStyle = 'rgba(255,255,255,0.9)'; gCtx.beginPath();
+        gCtx.arc(cx + Math.cos(cHead - 0.65) * rad * 0.25, cy + Math.sin(cHead - 0.65) * rad * 0.25, rad * 0.17, 0, Math.PI * 2); gCtx.fill();
+      } else if (c.type === CELL_FIN) {
+        // Sleek translucent ice-blue swept hydrofoil fin blade (length scales with span paramA 1..8, crispness with stiffness paramB 1..8!)
+        let fAng = cHead + Math.PI;
+        for (const b of o.bonds) {
+          if (b.b === k && pts[b.a]) { fAng = Math.atan2(cy - pts[b.a][1], cx - pts[b.a][0]); break; }
+          if (b.a === k && pts[b.b]) { fAng = Math.atan2(cy - pts[b.b][1], cx - pts[b.b][0]); break; }
+        }
+        const fSpan = Math.max(1, Math.min(8, c.paramA || 4));
+        const fStiff = Math.max(1, Math.min(8, c.paramB || 3));
+        const tipL = 1.15 + 0.12 * fSpan;
+        const wid  = 0.65 + 0.06 * fSpan;
+        const cosF = Math.cos(fAng), sinF = Math.sin(fAng);
+        const nx = -sinF, ny = cosF;
+        gCtx.beginPath();
+        gCtx.moveTo(cx - cosF * rad * 0.90, cy - sinF * rad * 0.90);
+        gCtx.quadraticCurveTo(cx + nx * rad * wid, cy + ny * rad * wid, cx + cosF * rad * tipL, cy + sinF * rad * tipL);
+        gCtx.quadraticCurveTo(cx - nx * rad * wid, cy - ny * rad * wid, cx - cosF * rad * 0.90, cy - sinF * rad * 0.90);
+        gCtx.closePath();
+        gCtx.fillStyle = `rgba(126,232,250,${(0.36 + 0.045 * fStiff).toFixed(2)})`; gCtx.fill();
+        gCtx.strokeStyle = `rgba(220,250,255,${(0.55 + 0.05 * fStiff).toFixed(2)})`; gCtx.lineWidth = Math.max(0.7, 0.95 * sc * 0.65); gCtx.stroke();
+      } else {
+        const pulse = 1.0 + 0.16 * Math.abs(c.lastAct);
+        const gp = (c.type === CELL_GUT && useGutColors) ? GUT_PALETTE[c.paramA & 7] : null;
+        if (c.type === CELL_GUT || c.type === CELL_BRAIN) {
+          gCtx.fillStyle = c.type === CELL_BRAIN ? 'rgba(185,124,255,0.22)' : (gp ? gp.halo : 'rgba(56,217,169,0.18)');
+          gCtx.beginPath(); gCtx.arc(cx, cy, rad * 1.28 * pulse, 0, Math.PI * 2); gCtx.fill();
+        }
+        gCtx.fillStyle = gp ? gp.fill : CELL_COLORS[c.type];
+        gCtx.globalAlpha = c.type === CELL_MUSCLE ? 0.60 : 0.88;
+        gCtx.beginPath(); gCtx.arc(cx, cy, rad * 0.78 * pulse, 0, Math.PI * 2); gCtx.fill();
+        gCtx.globalAlpha = 1.0;
+        gCtx.fillStyle = c.type === CELL_BRAIN ? '#f4e4ff' : (gp ? gp.core : (c.type === CELL_GUT ? '#d2fff0' : '#dcfcff'));
+        gCtx.beginPath(); gCtx.arc(cx, cy, rad * 0.32, 0, Math.PI * 2); gCtx.fill();
+      }
+    }
+  }
+
+  function resizeCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = canvas.getBoundingClientRect();
+    const cw = Math.max(300, Math.round(rect.width * dpr));
+    const ch = Math.max(300, Math.round(rect.height * dpr));
+    if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+  }
+
+  function renderWorld() {
+    resizeCanvas();
+    const sel = state.orgs.find(o => o.id === selectedId) || null;
+    if (ui.followSel && sel && sel.cells.length > 0) {
+      camX = sel.cells[0].x; camY = sel.cells[0].y;
+    }
+
+    const cw = canvas.width, ch = canvas.height;
+    const scale = (cw / W) * camZoom;
+    ctx.fillStyle = '#040811';
+    ctx.fillRect(0, 0, cw, ch);
+
+    const toScreen = (wx, wy) => [cw * 0.5 + wrapDelta(wx - camX) * scale, ch * 0.5 + wrapDelta(wy - camY) * scale];
+
+    if (ui.chemOpacity > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = ui.chemOpacity;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      for (let ty = -1; ty <= 1; ty++) {
+        for (let tx = -1; tx <= 1; tx++) {
+          const sx = cw * 0.5 + (-camX + tx * W) * scale;
+          const sy = ch * 0.5 + (-camY + ty * W) * scale;
+          const sw = W * scale;
+          if (sx + sw < 0 || sx > cw || sy + sw < 0 || sy > ch) continue;
+          ctx.drawImage(chemCanvas, sx, sy, sw, sw);
+        }
+      }
+      ctx.restore();
+
+      const pulse = 0.5 + 0.5 * Math.sin(state.stepCount * 0.025);
+      ctx.save();
+      for (const [wx, wy, istate] of state.islands) {
+        const [vx, vy] = toScreen(wx, wy);
+        const rad = ((ui.orbitOn ? 36 : 42) + 4.5 * pulse) * scale;
+        if (istate === 0) {
+          // Dormant drought island: dim dashed slate ring
+          ctx.setLineDash([4, 6]);
+          ctx.strokeStyle = `rgba(120,148,178,${(0.11 * ui.chemOpacity).toFixed(3)})`;
+          ctx.lineWidth = 1.0;
+          ctx.beginPath(); ctx.arc(vx, vy, rad * 0.88, 0, Math.PI * 2); ctx.stroke();
+        } else if (istate === 2) {
+          // Orbiting Cradle Reef: steady warm-teal double ring
+          ctx.setLineDash([]);
+          ctx.strokeStyle = `rgba(255,209,102,${(0.20 * ui.chemOpacity).toFixed(3)})`;
+          ctx.lineWidth = 1.3;
+          ctx.beginPath(); ctx.arc(vx, vy, rad, 0, Math.PI * 2); ctx.stroke();
+          ctx.strokeStyle = `rgba(68,224,184,${(0.14 * ui.chemOpacity).toFixed(3)})`;
+          ctx.beginPath(); ctx.arc(vx, vy, rad * 0.72, 0, Math.PI * 2); ctx.stroke();
+        } else {
+          // Lush Blooming Ephemeral Oasis: bright pulsing cyan-teal beacon!
+          ctx.setLineDash([]);
+          ctx.strokeStyle = `rgba(56,232,196,${((0.20 + 0.12 * pulse) * ui.chemOpacity).toFixed(3)})`;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.arc(vx, vy, rad, 0, Math.PI * 2); ctx.stroke();
+        }
+      }
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    ctx.save();
+    for (const m of marineSnow) {
+      if (!ui.paused) { m.x = wrapPos(m.x + m.vx); m.y = wrapPos(m.y + m.vy); }
+      const [mx, my] = toScreen(m.x, m.y);
+      if (mx < -10 || mx > cw + 10 || my < -10 || my > ch + 10) continue;
+      const tw = 0.65 + 0.35 * Math.sin(m.ph + state.stepCount * 0.02);
+      ctx.fillStyle = `rgba(170,225,245,${(m.a * tw).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(mx, my, m.r * Math.min(2.2, Math.sqrt(camZoom)), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const o of state.orgs) {
+      if (o.cells.length === 0) continue;
+      const [rx, ry] = toScreen(o.cells[0].x, o.cells[0].y);
+      if (rx < -100 || rx > cw + 100 || ry < -100 || ry > ch + 100) continue;
+      drawOrganismBody(ctx, o, toScreen, scale, sel && o.id === sel.id, true, ui.gutColors);
+    }
+
+    // Predation chomp / eaten burst animations
+    if (killFx.length > 0) {
+      ctx.save();
+      for (let i = killFx.length - 1; i >= 0; i--) {
+        const fx = killFx[i];
+        const t = fx.age / fx.life;
+        const alpha = Math.max(0, 1 - t);
+        const [sx, sy] = toScreen(fx.x, fx.y);
+        if (sx >= -40 && sx <= cw + 40 && sy >= -40 && sy <= ch + 40) {
+          // Brief tinted chomp glow + crisp bright core flash
+          if (fx.age < 7) {
+            const fa = 1 - fx.age / 7;
+            ctx.globalAlpha = fa * 0.52;
+            ctx.fillStyle = fx.col;
+            ctx.beginPath();
+            ctx.arc(sx, sy, (8.0 + fx.age * 1.3) * scale, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = fa * 0.95;
+            ctx.fillStyle = fx.core || '#ffffff';
+            ctx.beginPath();
+            ctx.arc(sx, sy, (4.2 + fx.age * 0.55) * scale, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          // Expanding shockwave ring in prey's gut enzyme color
+          ctx.globalAlpha = alpha * 0.92;
+          ctx.strokeStyle = fx.col;
+          ctx.lineWidth = Math.max(1.1, (2.4 - 1.4 * t) * Math.min(2.0, Math.sqrt(camZoom)));
+          ctx.beginPath();
+          ctx.arc(sx, sy, (3.5 + 17.5 * Math.sqrt(t)) * scale, 0, Math.PI * 2);
+          ctx.stroke();
+          // Bursting energy/biomass droplets in prey's gut enzyme color + bright core glints
+          for (const pt of fx.parts) {
+            const px = sx + pt.dx * scale, py = sy + pt.dy * scale;
+            ctx.globalAlpha = alpha * 0.95;
+            ctx.fillStyle = pt.hot ? (fx.core || '#ffffff') : fx.col;
+            ctx.beginPath();
+            ctx.arc(px, py, pt.sz * (1 - 0.55 * t) * Math.min(2.2, Math.sqrt(camZoom)), 0, Math.PI * 2);
+            ctx.fill();
+            if (!ui.paused) {
+              pt.dx += pt.vx; pt.dy += pt.vy;
+              pt.vx *= 0.90;  pt.vy *= 0.90;
+            }
+          }
+          ctx.globalAlpha = 1;
+        }
+        if (!ui.paused) fx.age++;
+        if (fx.age >= fx.life) killFx.splice(i, 1);
+      }
+      ctx.restore();
+    }
+    renderBrainAndInspector(sel);
+  }
+
+  function renderBrainAndInspector(sel) {
+    const bw = brainCanvas.width, bh = brainCanvas.height;
+    bctx.fillStyle = '#060b12'; bctx.fillRect(0, 0, bw, bh);
+    if (!sel || !state.selBrain) {
+      bctx.fillStyle = '#607690'; bctx.font = '11px monospace';
+      bctx.fillText('Click any creature to inspect its live C brain', 18, bh * 0.52);
+      document.getElementById('orgCard').textContent = 'No organism selected.';
+      return;
+    }
+    const br = state.selBrain, H = br.H;
+    const sPos = [], hPos = [], oPos = [];
+    for (let i = 0; i < MAX_SENS; i++) sPos.push([28, 10 + i * ((bh - 20) / (MAX_SENS - 1))]);
+    for (let i = 0; i < H; i++)        hPos.push([bw * 0.50 + ((i & 1) ? 18 : -18), 14 + i * ((bh - 28) / Math.max(1, H - 1))]);
+    for (let i = 0; i < 4; i++)        oPos.push([bw - 32, 22 + i * ((bh - 44) / 3)]);
+    const drawEdge = (p1, p2, w) => {
+      if (Math.abs(w) < 0.25) return;
+      bctx.strokeStyle = w > 0 ? `rgba(56,217,169,${Math.min(0.85, Math.abs(w) * 0.28)})` : `rgba(255,92,124,${Math.min(0.85, Math.abs(w) * 0.28)})`;
+      bctx.lineWidth = Math.min(2.2, 0.5 + Math.abs(w) * 0.45);
+      bctx.beginPath(); bctx.moveTo(p1[0], p1[1]); bctx.lineTo(p2[0], p2[1]); bctx.stroke();
+    };
+    for (let i = 0; i < H; i++) {
+      for (let j = 0; j < MAX_SENS; j++) drawEdge(sPos[j], hPos[i], br.wIn[i][j]);
+      for (let k = 0; k < H; k++) if (k !== i) drawEdge(hPos[k], hPos[i], br.wRec[i][k]);
+      for (let oi = 0; oi < 4; oi++) drawEdge(hPos[i], oPos[oi], br.wOut[oi][i]);
+    }
+    const drawNode = (p, v, lbl, alignLeft) => {
+      const col = v >= 0 ? `rgb(${Math.round(40 + 30*v)}, ${Math.round(130 + 115*v)}, ${Math.round(130 + 80*v)})`
+                         : `rgb(${Math.round(150 - 100*v)}, ${Math.round(70 + 30*v)}, ${Math.round(100 - 30*v)})`;
+      bctx.fillStyle = col; bctx.beginPath(); bctx.arc(p[0], p[1], 4.2, 0, Math.PI * 2); bctx.fill();
+      bctx.strokeStyle = '#d4e6f8'; bctx.lineWidth = 0.7; bctx.stroke();
+      if (lbl) { bctx.fillStyle = '#8aa0ba'; bctx.font = '8px monospace'; bctx.fillText(lbl, alignLeft ? 3 : p[0] + 6, p[1] + 3); }
+    };
+    const sLbls = ['c∇','cΣ','eL','eR','tL','tR','En','Pn','1','Rf','dΣ'];
+    const oLbls = ['H0','H1','Fn','Jw'];
+    for (let i = 0; i < MAX_SENS; i++) drawNode(sPos[i], clamp(br.sens[i], -1, 1), sLbls[i], true);
+    for (let i = 0; i < H; i++)        drawNode(hPos[i], clamp(br.h[i], -1, 1), null, false);
+    for (let i = 0; i < 4; i++)        drawNode(oPos[i], clamp(br.out[i], -1, 1), oLbls[i], false);
+
+    const counts = [0,0,0,0,0,0,0], enzs = [], jaws = [];
+    let totArmor = 0;
+    for (const c of sel.cells) {
+      counts[c.type]++;
+      if (c.type === CELL_GUT) enzs.push(`${c.paramA}→${c.paramB}`);
+      if (c.type === CELL_JAW) jaws.push(`0x${c.paramA.toString(16).padStart(2,'0')}(w${c.paramB||8})`);
+      if (c.type === CELL_ARMOR) totArmor += c.paramA;
+    }
+    const compStr = counts.map((v, i) => v > 0 ? `${v}${CELL_NAMES[i][0]}` : '').filter(Boolean).join(' ');
+    const tagHex = `0x${sel.surfaceTag.toString(16).padStart(2,'0')}`;
+    const defStr = jaws.length ? `Jaw ${jaws[0]}` : (totArmor > 0 ? `Armor ${totArmor}` : `Tag ${tagHex}`);
+    document.getElementById('orgCard').innerHTML =
+      `<div style="display:flex;justify-content:space-between;color:#b8ffea;font-weight:700">` +
+      `<span>Org #${sel.id} (Gen ${sel.generation})</span><span>Tag ${tagHex}</span></div>` +
+      `<div class="card-grid">` +
+      `<div class="kv"><span>Energy / Rep</span><b>${sel.E.toFixed(0)} / ${sel.thetaRep.toFixed(0)}</b></div>` +
+      `<div class="kv"><span>Cells / Hidden</span><b>${sel.cells.length}/${sel.targetCells} · H=${sel.nHidden}</b></div>` +
+      `<div class="kv"><span>Body Mix</span><b>${compStr}</b></div>` +
+      `<div class="kv"><span>Enzymes</span><b>${enzs.slice(0,3).join(', ') || 'none'}</b></div>` +
+      `<div class="kv"><span>Chem / Pred E</span><b>${sel.eChem.toFixed(0)} / ${sel.ePred.toFixed(0)}</b></div>` +
+      `<div class="kv"><span>Spec / Armor</span><b>${defStr}</b></div>` +
+      `</div>`;
+  }
+
+  let emaStPerSec = 0, lastWall = performance.now(), lastStep = 0;
+  function updateDashboard() {
+    const now = performance.now();
+    const dtWall = (now - lastWall) / 1000;
+    if (dtWall > 0.2) {
+      const inst = (state.stepCount - lastStep) / dtWall;
+      emaStPerSec = emaStPerSec > 0 ? 0.7 * emaStPerSec + 0.3 * inst : inst;
+      lastWall = now; lastStep = state.stepCount;
+    }
+    const bSet = new Set(), mSet = new Set();
+    let nPred = 0, nSwim = 0;
+    for (const o of state.orgs) {
+      bSet.add(o.bodyHash); mSet.add(o.metHash);
+      if (o.cells.some(c => c.type === CELL_JAW)) nPred++;
+      if (o.cells.some(c => c.type === CELL_MUSCLE)) nSwim++;
+    }
+    const predPct = state.alive > 0 ? Math.round(100 * nPred / state.alive) : 0;
+    const swimPct = state.alive > 0 ? Math.round(100 * nSwim / state.alive) : 0;
+    document.getElementById('hStep').textContent = state.stepCount.toLocaleString();
+    document.getElementById('hAlive').textContent = state.alive;
+    document.getElementById('hBirths').textContent = state.births.toLocaleString();
+    document.getElementById('hKills').textContent = state.kills.toLocaleString();
+    document.getElementById('hGen').textContent = state.maxGen;
+    document.getElementById('hBodyH').textContent = bSet.size;
+    document.getElementById('hErr').textContent = state.relErr.toExponential(0);
+    document.getElementById('hSpeed').textContent = ui.paused ? 'PAUSED' : Math.round(emaStPerSec).toLocaleString();
+
+    const nPrey = state.alive - nPred;
+    history.push({ alive: state.alive, swim: swimPct, bodyH: bSet.size, metH: mSet.size, pred: predPct });
+    if (history.length > 200) history.shift();
+    if (state.stepCount - lastLvStep >= 250 || lvHistory.length === 0) {
+      lvHistory.push({ step: state.stepCount, prey: nPrey, pred: nPred });
+      if (lvHistory.length > 400) lvHistory.shift();
+      lastLvStep = state.stepCount;
+    }
+    if (state.stepCount - lastCladeStep >= cladeBucket || cladeHistory.length === 0) {
+      const mature = state.orgs.filter(o => o.cells.length > 0 && o.cells.length >= o.targetCells);
+      const src = mature.length >= 10 ? mature : state.orgs;
+      const tot = src.length || 1;
+      const map = {};
+      for (const o of src) {
+        const cnts = [0,0,0,0,0,0,0];
+        for (const c of o.cells) cnts[c.type]++;
+        const sig = cnts.map((v, idx) => v > 0 ? `${v}${CELL_NAMES[idx][0]}` : '').filter(Boolean).join('');
+        if (!sig) continue;
+        map[sig] = (map[sig] || 0) + 1;
+      }
+      const fracs = {};
+      for (const [sig, cnt] of Object.entries(map)) {
+        const f = cnt / tot;
+        if (f >= 0.015) {
+          fracs[sig] = f;
+          cladeTotals.set(sig, (cladeTotals.get(sig) || 0) + f * cladeBucket);
+          if (!cladeFirstSeen.has(sig)) cladeFirstSeen.set(sig, state.stepCount);
+        }
+      }
+      cladeHistory.push({ step: state.stepCount, fracs });
+      lastCladeStep = state.stepCount;
+      if (cladeHistory.length >= 360) {
+        const merged = [];
+        for (let i = 0; i < cladeHistory.length; i += 2) {
+          if (i + 1 < cladeHistory.length) {
+            const a = cladeHistory[i], b = cladeHistory[i + 1], mf = {};
+            const keys = new Set([...Object.keys(a.fracs), ...Object.keys(b.fracs)]);
+            for (const k of keys) mf[k] = 0.5 * ((a.fracs[k] || 0) + (b.fracs[k] || 0));
+            merged.push({ step: b.step, fracs: mf });
+          } else {
+            merged.push(cladeHistory[i]);
+          }
+        }
+        cladeHistory = merged;
+        cladeBucket *= 2;
+      }
+    }
+    renderSparkChart(bSet.size, mSet.size, swimPct, predPct, nPrey, nPred);
+    renderPredationHistogram();
+    renderSpeciesGallery();
+  }
+
+  function renderSparkChart(bodyCnt, metCnt, swimPct, predPct, nPrey, nPred) {
+    const wantH = (ui.sparkMode === 'phase') ? 176 : 96;
+    if (sparkCanvas.height !== wantH) sparkCanvas.height = wantH;
+    const w = sparkCanvas.width, h = sparkCanvas.height;
+    sctx.fillStyle = '#060b12'; sctx.fillRect(0, 0, w, h);
+    sctx.strokeStyle = 'rgba(255,255,255,0.05)'; sctx.lineWidth = 1;
+    for (const f of [0.25, 0.5, 0.75]) {
+      const gy = Math.round(h - 6 - f * (h - 14)) + 0.5;
+      sctx.beginPath(); sctx.moveTo(4, gy); sctx.lineTo(w - 4, gy); sctx.stroke();
+    }
+    if (ui.sparkMode === 'act') {
+      if (history.length >= 2) {
+        let maxAlive = 20, maxBody = 10, maxMet = 10;
+        for (const p of history) {
+          if (p.alive > maxAlive) maxAlive = p.alive;
+          if (p.bodyH > maxBody)  maxBody  = p.bodyH;
+          if (p.metH  > maxMet)   maxMet   = p.metH;
+        }
+        const drawS = (key, col, maxVal, fillCol, dash) => {
+          sctx.save();
+          if (dash) sctx.setLineDash(dash);
+          sctx.beginPath();
+          for (let i = 0; i < history.length; i++) {
+            const x = 4 + (i / (history.length - 1)) * (w - 8);
+            const y = h - 6 - Math.min(1, history[i][key] / maxVal) * (h - 14);
+            if (i === 0) sctx.moveTo(x, y); else sctx.lineTo(x, y);
+          }
+          if (fillCol) {
+            sctx.save();
+            sctx.lineTo(w - 4, h - 6); sctx.lineTo(4, h - 6); sctx.closePath();
+            sctx.fillStyle = fillCol; sctx.fill();
+            sctx.restore();
+          }
+          sctx.strokeStyle = col; sctx.lineWidth = fillCol ? 1.8 : 1.5;
+          sctx.stroke();
+          sctx.restore();
+        };
+        drawS('alive', '#38d9a9', maxAlive, 'rgba(56,217,169,0.11)');
+        drawS('metH',  '#b97cff', maxMet,   null, [3, 3]);
+        drawS('bodyH', '#ffab40', maxBody,  null);
+        drawS('swim',  '#4dd0e1', 100,      null);
+        drawS('pred',  '#ff5c7c', 100,      null);
+        document.getElementById('sparkLegend').innerHTML =
+          `<span style="color:#38d9a9">● Alive ${state.alive}<small style="opacity:.6">/${maxAlive}</small></span>` +
+          `<span style="color:#4dd0e1">● Swim ${swimPct}%</span>` +
+          `<span style="color:#ffab40">● Body ${bodyCnt}<small style="opacity:.6">/${maxBody}</small></span>` +
+          `<span style="color:#b97cff">● Met ${metCnt}<small style="opacity:.6">/${maxMet}</small></span>` +
+          `<span style="color:#ff5c7c">● Pred ${predPct}%</span>`;
+      }
+    } else if (ui.sparkMode === 'lv') {
+      if (lvHistory.length >= 2) {
+        let maxP = 20, maxQ = 10;
+        for (const p of lvHistory) { if (p.prey > maxP) maxP = p.prey; if (p.pred > maxQ) maxQ = p.pred; }
+        const drawLV = (key, col, maxVal, fillCol) => {
+          sctx.beginPath();
+          for (let i = 0; i < lvHistory.length; i++) {
+            const x = 4 + (i / (lvHistory.length - 1)) * (w - 8);
+            const y = h - 6 - Math.min(1, lvHistory[i][key] / maxVal) * (h - 14);
+            if (i === 0) sctx.moveTo(x, y); else sctx.lineTo(x, y);
+          }
+          if (fillCol) {
+            sctx.save(); sctx.lineTo(w - 4, h - 6); sctx.lineTo(4, h - 6); sctx.closePath();
+            sctx.fillStyle = fillCol; sctx.fill(); sctx.restore();
+          }
+          sctx.strokeStyle = col; sctx.lineWidth = 1.8; sctx.stroke();
+        };
+        drawLV('prey', '#38d9a9', maxP, 'rgba(56,217,169,0.12)');
+        drawLV('pred', '#ff5c7c', maxQ, 'rgba(255,92,124,0.12)');
+        const spanK = Math.round((lvHistory[lvHistory.length - 1].step - lvHistory[0].step) / 1000);
+        document.getElementById('sparkLegend').innerHTML =
+          `<span style="color:#38d9a9">● Prey ${nPrey}<small style="opacity:.6">/${maxP}</small></span>` +
+          `<span style="color:#ff5c7c">● Pred ${nPred}<small style="opacity:.6">/${maxQ}</small></span>` +
+          `<span style="color:var(--muted)">Window: ${spanK}k st (${lvHistory.length} pts)</span>`;
+      }
+    } else if (ui.sparkMode === 'phase') {
+      if (lvHistory.length >= 2) {
+        // Show only the most recent ~90 samples (~1-2 crisp LV orbits) with steep comet-tail fade so it never scribbles!
+        const winStart = Math.max(0, lvHistory.length - 90);
+        const win = lvHistory.slice(winStart);
+        let minP = 1e9, maxP = 1, minQ = 1e9, maxQ = 1;
+        for (const p of win) {
+          if (p.prey < minP) minP = p.prey; if (p.prey > maxP) maxP = p.prey;
+          if (p.pred < minQ) minQ = p.pred; if (p.pred > maxQ) maxQ = p.pred;
+        }
+        const rP = Math.max(10, maxP - minP), rQ = Math.max(5, maxQ - minQ);
+        // True 1:1 square phase box centered in canvas so LV orbits render as clean circles!
+        const padT = 10, padB = 16;
+        const side = Math.min(w - 60, h - padT - padB);
+        const padL = Math.round((w - side) * 0.5);
+        const pw = side, ph = side;
+        sctx.strokeStyle = 'rgba(255,255,255,0.06)';
+        sctx.strokeRect(padL, padT, pw, ph);
+        sctx.strokeStyle = 'rgba(255,255,255,0.18)';
+        sctx.beginPath(); sctx.moveTo(padL, padT); sctx.lineTo(padL, padT + ph); sctx.lineTo(padL + pw, padT + ph); sctx.stroke();
+        let wind = 0;
+        const mP = 0.5 * (minP + maxP), mQ = 0.5 * (minQ + maxQ);
+        for (let i = 1; i < win.length; i++) {
+          const a = win[i - 1], b = win[i];
+          const x0 = padL + ((a.prey - minP) / rP) * pw, y0 = padT + ph - ((a.pred - minQ) / rQ) * ph;
+          const x1 = padL + ((b.prey - minP) / rP) * pw, y1 = padT + ph - ((b.pred - minQ) / rQ) * ph;
+          const frac = i / (win.length - 1);
+          const alpha = 0.02 + 0.94 * Math.pow(frac, 2.6);
+          sctx.strokeStyle = `hsla(${175 + frac * 165}, 92%, ${42 + frac * 28}%, ${alpha.toFixed(3)})`;
+          sctx.lineWidth = 0.7 + frac * 1.9;
+          sctx.beginPath(); sctx.moveTo(x0, y0); sctx.lineTo(x1, y1); sctx.stroke();
+          wind += ((a.prey - mP) / rP) * ((b.pred - a.pred) / rQ) - ((a.pred - mQ) / rQ) * ((b.prey - a.prey) / rP);
+        }
+        const cur = win[win.length - 1], prev = win[win.length - 2];
+        const cx = padL + ((cur.prey - minP) / rP) * pw, cy = padT + ph - ((cur.pred - minQ) / rQ) * ph;
+        const px = padL + ((prev.prey - minP) / rP) * pw, py = padT + ph - ((prev.pred - minQ) / rQ) * ph;
+        const ang = Math.atan2(cy - py, cx - px);
+        sctx.fillStyle = '#ffd166';
+        sctx.beginPath(); sctx.arc(cx, cy, 3.2, 0, Math.PI * 2); sctx.fill();
+        if (Math.hypot(cx - px, cy - py) > 1.5) {
+          sctx.beginPath();
+          sctx.moveTo(cx + Math.cos(ang) * 6.5, cy + Math.sin(ang) * 6.5);
+          sctx.lineTo(cx + Math.cos(ang + 2.45) * 4.5, cy + Math.sin(ang + 2.45) * 4.5);
+          sctx.lineTo(cx + Math.cos(ang - 2.45) * 4.5, cy + Math.sin(ang - 2.45) * 4.5);
+          sctx.closePath(); sctx.fill();
+        }
+        sctx.fillStyle = '#7e93b0'; sctx.font = '8.5px monospace';
+        sctx.textAlign = 'right';
+        sctx.fillText(Math.round(maxQ), padL - 4, padT + 7);
+        sctx.fillText(Math.round(minQ), padL - 4, padT + ph);
+        sctx.fillText('Pred ↑', padL - 4, padT + ph * 0.5 + 3);
+        sctx.textAlign = 'left';
+        sctx.fillText(Math.round(minP), padL, h - 4);
+        sctx.textAlign = 'right';
+        sctx.fillText(Math.round(maxP), padL + pw, h - 4);
+        sctx.textAlign = 'center';
+        sctx.fillText('Prey →', padL + pw * 0.5, h - 4);
+        sctx.textAlign = 'left';
+        document.getElementById('sparkLegend').innerHTML =
+          `<span style="color:#ffd166">● Now (${nPrey}, ${nPred})</span>` +
+          `<span style="color:${wind > 0.02 ? '#38d9a9' : 'var(--muted)'}">CCW Orbit: ${wind >= 0 ? '+' : ''}${wind.toFixed(2)}</span>` +
+          `<span style="color:var(--muted)">(last ${win.length} pts)</span>`;
+      }
+    } else if (ui.sparkMode === 'clades') {
+      const cladeColor = sig => {
+        let h = 2166136261;
+        for (let i = 0; i < sig.length; i++) { h ^= sig.charCodeAt(i); h = Math.imul(h, 16777619); }
+        h = (h >>> 0) % 1000;
+        let hue, sat = 76, lit = 56;
+        if (sig.includes('J'))      { hue = 342 + (h % 36); sat = 84; lit = 58; }
+        else if (sig.includes('A')) { hue = 36 + (h % 26);  sat = 86; lit = 56; }
+        else if (sig.includes('B')) { hue = 258 + (h % 44); sat = 78; lit = 64; }
+        else if (sig.includes('E')) { hue = 192 + (h % 28); sat = 86; lit = 60; }
+        else if (sig.includes('F')) { hue = 170 + (h % 20); sat = 80; lit = 62; }
+        else if (sig.includes('M')) { hue = 124 + (h % 40); sat = 74; lit = 50; }
+        else                        { hue = 80 + (h % 34);  sat = 58; lit = 44; }
+        return `hsl(${hue % 360}, ${sat}%, ${lit}%)`;
+      };
+      if (cladeHistory.length >= 2) {
+        const nPts = cladeHistory.length;
+        const idx = (cladeHoverIdx >= 0 && cladeHoverIdx < nPts) ? cladeHoverIdx : (nPts - 1);
+        const pt = cladeHistory[idx];
+        const items = Object.entries(pt.fracs).sort((a, b) => b[1] - a[1]).slice(0, 5);
+        // Stable cumulative top-10 clades (ordered by first appearance -> zero ribbon flickering!)
+        const topClades = [...cladeTotals.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 10)
+          .map(e => e[0])
+          .sort((a, b) => (cladeFirstSeen.get(a) || 0) - (cladeFirstSeen.get(b) || 0));
+        const padL = 4, padR = 4, padT = 6, padB = 14;
+        const pw = w - padL - padR, ph = h - padT - padB;
+        const cum = Array.from({ length: nPts }, () => 0);
+        // Subtle "Other" background
+        sctx.fillStyle = '#182436';
+        sctx.fillRect(padL, padT, pw, ph);
+        for (const sig of topClades) {
+          const prev = cum.slice();
+          for (let i = 0; i < nPts; i++) cum[i] = Math.min(1, cum[i] + (cladeHistory[i].fracs[sig] || 0));
+          sctx.beginPath();
+          for (let i = 0; i < nPts; i++) {
+            const x = padL + (i / (nPts - 1)) * pw;
+            const y = padT + ph * (1 - cum[i]);
+            if (i === 0) sctx.moveTo(x, y); else sctx.lineTo(x, y);
+          }
+          for (let i = nPts - 1; i >= 0; i--) {
+            const x = padL + (i / (nPts - 1)) * pw;
+            const y = padT + ph * (1 - prev[i]);
+            sctx.lineTo(x, y);
+          }
+          sctx.closePath();
+          sctx.fillStyle = cladeColor(sig);
+          sctx.fill();
+        }
+        // Time axis labels
+        const t0k = Math.round(cladeHistory[0].step / 1000);
+        const t1k = Math.round(cladeHistory[nPts - 1].step / 1000);
+        sctx.fillStyle = '#7e93b0'; sctx.font = '8.5px monospace';
+        sctx.fillText(`${t0k}k`, padL + 2, h - 3);
+        const endLbl = `${t1k}k st`;
+        sctx.fillText(endLbl, w - padR - endLbl.length * 5.2, h - 3);
+
+        if (cladeHoverIdx >= 0 && cladeHoverIdx < nPts) {
+          const hx = padL + (idx / (nPts - 1)) * pw;
+          sctx.strokeStyle = 'rgba(255,255,255,0.75)'; sctx.lineWidth = 1;
+          sctx.beginPath(); sctx.moveTo(hx, padT); sctx.lineTo(hx, padT + ph); sctx.stroke();
+        }
+        const hdr = cladeHoverIdx >= 0 ? `<span style="color:#fff">t=${Math.round(pt.step/1000)}k:</span>` : '';
+        document.getElementById('sparkLegend').innerHTML = hdr + items.map(([sig, f]) =>
+          `<span style="color:${cladeColor(sig)}">● ${sig} ${Math.round(f * 100)}%</span>`
+        ).join('') + (items.length === 0 ? '<span style="color:var(--muted)">Collecting clade history…</span>' : '');
+      } else {
+        sctx.fillStyle = '#607690'; sctx.font = '10px monospace';
+        sctx.fillText('Collecting species history (updates every 250 steps)…', 18, h * 0.52);
+        document.getElementById('sparkLegend').innerHTML = '<span style="color:var(--muted)">Hover chart to inspect species at any step</span>';
+      }
+    }
+  }
+
+  function renderPredationHistogram() {
+    const BINS = 12, counts = new Array(BINS).fill(0), vals = [];
+    let nGraze = 0, nOmni = 0, nPred = 0;
+    for (const o of state.orgs) {
+      const p = predFactorOf(o, ui.predHistMode);
+      if (p === null) continue;
+      vals.push(p);
+      counts[Math.min(BINS - 1, Math.floor(p * BINS))]++;
+      if (p < 0.2) nGraze++; else if (p > 0.8) nPred++; else nOmni++;
+    }
+    const n = vals.length;
+    let bCoeff = 0;
+    if (n >= 6) {
+      let mean = vals.reduce((a, b) => a + b, 0) / n, m2 = 0, m3 = 0, m4 = 0;
+      for (const v of vals) { const d = v - mean, d2 = d * d; m2 += d2; m3 += d2 * d; m4 += d2 * d2; }
+      m2 /= n; m3 /= n; m4 /= n;
+      if (m2 > 1e-6) { const sk = m3 / Math.pow(m2, 1.5), ku = m4 / (m2 * m2); bCoeff = (sk * sk + 1) / Math.max(1, ku); }
+    }
+    const isBimodal = (bCoeff > 0.555 && nGraze >= 3 && (nPred >= 2 || counts.slice(5).reduce((a, b) => a + b, 0) >= 4));
+    const badge = document.getElementById('bimodalBadge');
+    badge.textContent = isBimodal ? `BIMODAL b=${bCoeff.toFixed(2)}` : `b=${bCoeff.toFixed(2)}`;
+    badge.classList.toggle('bimodal', isBimodal);
+    const pct = x => n > 0 ? Math.round(100 * x / n) : 0;
+    document.getElementById('predHistStats').innerHTML =
+      `<span style="color:#38d9a9">Grazer (&lt;.2): ${pct(nGraze)}%</span>` +
+      `<span style="color:#ffab40">Omniv: ${pct(nOmni)}%</span>` +
+      `<span style="color:#ff5c7c">Pred (&gt;.8): ${pct(nPred)}%</span>`;
+
+    const w = predHistCanvas.width, h = predHistCanvas.height;
+    pctx.fillStyle = '#060b12'; pctx.fillRect(0, 0, w, h);
+    pctx.strokeStyle = 'rgba(255,255,255,0.05)'; pctx.beginPath(); pctx.moveTo(0, h - 18); pctx.lineTo(w, h - 18); pctx.stroke();
+    const maxC = Math.max(1, ...counts), padL = 8, plotW = w - 16, plotH = h - 26, bw = plotW / BINS;
+    for (let i = 0; i < BINS; i++) {
+      const frac = i / (BINS - 1), bh = (counts[i] / maxC) * plotH, x = padL + i * bw + 2, y = h - 18 - bh;
+      pctx.fillStyle = counts[i] > 0 ? `hsl(${(160 * (1 - frac) + 348 * frac) % 360}, 78%, 58%)` : 'rgba(255,255,255,0.04)';
+      pctx.fillRect(x, counts[i] > 0 ? y : h - 20, Math.max(4, bw - 4), counts[i] > 0 ? bh : 2);
+      if (counts[i] > 0) {
+        pctx.fillStyle = 'rgba(220,235,250,0.75)'; pctx.font = '8.5px monospace'; pctx.textAlign = 'center';
+        pctx.fillText(counts[i], x + (bw - 4) * 0.5, Math.max(9, y - 2));
+      }
+    }
+    pctx.fillStyle = '#738aa6'; pctx.font = '8.5px monospace';
+    pctx.textAlign = 'left'; pctx.fillText('0.0 Grazer', padL, h - 5);
+    pctx.textAlign = 'center'; pctx.fillText('0.5 Omnivore', w * 0.5, h - 5);
+    pctx.textAlign = 'right'; pctx.fillText('1.0 Predator', w - padL, h - 5);
+  }
+
+  // Persistent 4-card Species Gallery DOM (never wiped/recreated so hover & click always work!)
+  const speciesSlots = [];
+  function ensureSpeciesSlots() {
+    if (speciesSlots.length > 0) return;
+    const grid = document.getElementById('speciesGrid');
+    grid.innerHTML = '';
+    for (let i = 0; i < 4; i++) {
+      const card = document.createElement('div');
+      card.className = 'sp-card';
+      card.style.display = 'none';
+      const cv = document.createElement('canvas'); cv.width = 160; cv.height = 54;
+      const m1 = document.createElement('div'); m1.className = 'sp-meta';
+      const m2 = document.createElement('div'); m2.className = 'sp-meta';
+      card.appendChild(cv); card.appendChild(m1); card.appendChild(m2);
+      const slot = { card, cv, tctx: cv.getContext('2d'), m1, m2, orgId: -1, bodyHash: 0 };
+      card.addEventListener('click', () => {
+        if (slot.orgId > 0) {
+          selectedId = slot.orgId;
+          const target = state.orgs.find(o => o.id === selectedId);
+          if (target && target.cells.length > 0 && (camZoom > 1.05 || ui.followSel)) {
+            camX = target.cells[0].x; camY = target.cells[0].y;
+          }
+          needsRefresh = true;
+          updateSpeciesHighlight();
+          renderWorld();
+        }
+      });
+      grid.appendChild(card);
+      speciesSlots.push(slot);
+    }
+  }
+  function updateSpeciesHighlight() {
+    for (const s of speciesSlots) s.card.classList.toggle('sel', s.orgId > 0 && s.orgId === selectedId);
+  }
+
+  function renderSpeciesGallery() {
+    ensureSpeciesSlots();
+    const byHash = new Map();
+    for (const o of state.orgs) {
+      if (o.cells.length === 0) continue;
+      let entry = byHash.get(o.bodyHash);
+      if (!entry) { entry = { hash: o.bodyHash, count: 0, rep: o, maxG: o.generation }; byHash.set(o.bodyHash, entry); }
+      entry.count++;
+      if (o.id === selectedId) entry.rep = o; // Keep selected member sticky if in this species!
+      else if (entry.rep.id !== selectedId && (o.cells.length > entry.rep.cells.length || (o.cells.length === entry.rep.cells.length && o.E > entry.rep.E))) entry.rep = o;
+      if (o.generation > entry.maxG) entry.maxG = o.generation;
+    }
+    const top = [...byHash.values()].sort((a, b) => b.count - a.count).slice(0, 4);
+    for (let i = 0; i < 4; i++) {
+      const slot = speciesSlots[i];
+      if (i >= top.length) { slot.card.style.display = 'none'; slot.orgId = -1; continue; }
+      const sp = top[i], o = sp.rep;
+      slot.card.style.display = '';
+      slot.orgId = o.id;
+      slot.bodyHash = sp.hash;
+      slot.card.classList.toggle('sel', o.id === selectedId);
+      const cv = slot.cv, tctx = slot.tctx;
+      tctx.fillStyle = '#050910'; tctx.fillRect(0, 0, cv.width, cv.height);
+      const r0 = o.cells[0], cosH = Math.cos(-o.heading), sinH = Math.sin(-o.heading);
+      let minX = 0, maxX = 0, minY = 0, maxY = 0;
+      const rel = o.cells.map(c => {
+        const dx = wrapDelta(c.x - r0.x), dy = wrapDelta(c.y - r0.y);
+        const rx = dx * cosH - dy * sinH, ry = dx * sinH + dy * cosH;
+        if (rx < minX) minX = rx; if (rx > maxX) maxX = rx; if (ry < minY) minY = ry; if (ry > maxY) maxY = ry;
+        return [rx, ry];
+      });
+      const sc = Math.min((cv.width - 14) / Math.max(20, maxX - minX + 18), (cv.height - 8) / Math.max(16, maxY - minY + 14), 1.55);
+      const cxM = 0.5 * (minX + maxX), cyM = 0.5 * (minY + maxY);
+      const fakeOrg = { ...o, heading: 0, cells: o.cells.map((c, k) => ({ ...c, x: W * 0.5 + rel[k][0] - cxM, y: W * 0.5 + rel[k][1] - cyM })) };
+      tctx.lineCap = 'round'; tctx.lineJoin = 'round';
+      drawOrganismBody(tctx, fakeOrg, (wx, wy) => [cv.width * 0.5 + wrapDelta(wx - W * 0.5) * sc, cv.height * 0.5 + wrapDelta(wy - W * 0.5) * sc], sc, false, false, true);
+      const counts = [0,0,0,0,0,0,0];
+      for (const c of o.cells) counts[c.type]++;
+      const comp = counts.map((v, i) => v > 0 ? `${v}${CELL_NAMES[i][0]}` : '').filter(Boolean).join(' ');
+      const pf = predFactorOf(o, ui.predHistMode);
+      slot.m1.innerHTML = `<b>n=${sp.count} · G${sp.maxG}</b><span>p=${pf === null ? '—' : pf.toFixed(2)}</span>`;
+      slot.m2.innerHTML = `<span>${comp}</span><span>${o.nHidden} neu</span>`;
+    }
+  }
+
+  // =========================================================================
+  // Server Sync & UI Controls
+  // =========================================================================
+  function sendConfig(params) {
+    const qs = new URLSearchParams(params).toString();
+    fetch('/api/config?' + qs).catch(() => {});
+  }
+  function sendReset(useFixedSeed) {
+    const eco = document.getElementById('ecoSelect').value;
+    const founder = document.getElementById('founderSelect').value;
+    const scale = document.getElementById('scaleSelect').value;
+    const inflow = document.getElementById('inflowSelect').value;
+    const seedEl = document.getElementById('seedInput');
+    const rawSeed = (useFixedSeed === true && seedEl) ? seedEl.value.trim().replace(/[^0-9]/g, '') : '';
+    const seedQ = rawSeed ? `&seed=${encodeURIComponent(rawSeed)}` : '';
+    history = []; lvHistory = []; lastLvStep = -1000;
+    cladeHistory = []; lastCladeStep = -1000; cladeBucket = 250; cladeHoverIdx = -1;
+    cladeTotals.clear(); cladeFirstSeen.clear();
+    prevOrgPos.clear(); prevKillsCount = -1; killFx.length = 0;
+    trails.clear(); selectedId = -1; lastStep = 0;
+    const isOrb = (eco === 'E1' || eco === 'E2');
+    ui.orbitOn = isOrb;
+    document.getElementById('swB1').checked = (eco === 'E2');
+    document.getElementById('swB2').checked = isOrb;
+    document.getElementById('swB3').checked = isOrb;
+    document.getElementById('swOrbit').checked = isOrb;
+    fetch(`/api/reset?eco=${eco}&founder=${founder}&scale=${scale}&inflow=${inflow}${seedQ}`)
+      .then(r => r.json())
+      .then(d => {
+        if (d && typeof d.mu === 'number') {
+          document.getElementById('slMu').value = d.mu.toFixed(3);
+          document.getElementById('vMu').textContent = d.mu.toFixed(3);
+        }
+        if (d && typeof d.seed === 'number' && seedEl) seedEl.value = String(d.seed);
+        needsRefresh = true;
+      }).catch(() => {});
+  }
+
+  document.getElementById('ecoSelect').addEventListener('change', () => sendReset(false));
+  document.getElementById('founderSelect').addEventListener('change', () => sendReset(false));
+  document.getElementById('scaleSelect').addEventListener('change', () => sendReset(false));
+  document.getElementById('inflowSelect').addEventListener('change', () => sendReset(false));
+  document.getElementById('btnReset').addEventListener('click', () => sendReset(false));
+  document.getElementById('btnReplaySeed').addEventListener('click', () => sendReset(true));
+  fetch('/api/info').then(r => r.json()).then(d => {
+    const seedEl = document.getElementById('seedInput');
+    if (d && typeof d.seed === 'number' && seedEl) seedEl.value = String(d.seed);
+  }).catch(() => {});
+
+  function refreshSnapshots(selectName) {
+    fetch('/api/snapshots').then(r => r.json()).then(d => {
+      const sel = document.getElementById('snapSelect');
+      const prev = selectName || sel.value;
+      const files = (d && Array.isArray(d.files)) ? d.files.slice().sort().reverse() : [];
+      sel.innerHTML = files.length
+        ? files.map(f => `<option value="${f}">${f}</option>`).join('')
+        : '<option value="">(no snapshots)</option>';
+      if (prev && files.includes(prev)) sel.value = prev;
+    }).catch(() => {});
+  }
+  document.getElementById('btnSaveSnap').addEventListener('click', () => {
+    const defName = `snap_t${Math.round(state.stepCount / 1000)}k`;
+    const name = prompt('Save world snapshot as (.emb):', defName);
+    if (!name) return;
+    fetch('/api/save?name=' + encodeURIComponent(name)).then(r => r.json()).then(d => {
+      if (d && d.ok) refreshSnapshots(d.name);
+      else alert('Save failed.');
+    }).catch(() => {});
+  });
+  document.getElementById('btnLoadSnap').addEventListener('click', () => {
+    const name = document.getElementById('snapSelect').value;
+    if (!name) return;
+    fetch('/api/load?name=' + encodeURIComponent(name)).then(r => r.json()).then(d => {
+      if (!d || !d.ok) { alert('Load failed.'); return; }
+      history = []; lvHistory = []; lastLvStep = -1000;
+      cladeHistory = []; lastCladeStep = -1000; cladeBucket = 250; cladeHoverIdx = -1;
+      cladeTotals.clear(); cladeFirstSeen.clear();
+      prevOrgPos.clear(); prevKillsCount = -1; killFx.length = 0;
+      trails.clear(); selectedId = -1; lastStep = d.step || 0;
+      if (typeof d.seed === 'number')   document.getElementById('seedInput').value = String(d.seed);
+      if (typeof d.scale === 'number')  document.getElementById('scaleSelect').value = String(d.scale);
+      if (typeof d.inflow === 'number') document.getElementById('inflowSelect').value = String(d.inflow);
+      if (typeof d.alpha === 'number')  { document.getElementById('slAlpha').value = d.alpha.toFixed(2); document.getElementById('vAlpha').textContent = d.alpha.toFixed(2); }
+      if (typeof d.mu === 'number')     { document.getElementById('slMu').value = d.mu.toFixed(3); document.getElementById('vMu').textContent = d.mu.toFixed(3); }
+      if (typeof d.a2 === 'number')     document.getElementById('swA2').checked = !!d.a2;
+      if (typeof d.b1 === 'number')     document.getElementById('swB1').checked = !!d.b1;
+      if (typeof d.b2 === 'number')     document.getElementById('swB2').checked = !!d.b2;
+      if (typeof d.b3 === 'number')     document.getElementById('swB3').checked = !!d.b3;
+      if (typeof d.gated === 'number')   document.getElementById('swGated').checked = !!d.gated;
+      if (typeof d.niche === 'number')   document.getElementById('swNiche').checked = !!d.niche;
+      if (typeof d.recomb === 'number')  document.getElementById('swRecomb').checked = !!d.recomb;
+      if (typeof d.stretch === 'number') document.getElementById('swStretch').checked = !!d.stretch;
+      if (typeof d.biomes === 'number')  document.getElementById('swBiomes').checked = !!d.biomes;
+      needsRefresh = true;
+    }).catch(() => {});
+  });
+  document.getElementById('snapSelect').addEventListener('focus', () => refreshSnapshots());
+  refreshSnapshots();
+
+  const btnPlay = document.getElementById('btnPlay');
+  btnPlay.addEventListener('click', () => {
+    ui.paused = !ui.paused;
+    btnPlay.textContent = ui.paused ? 'Play' : 'Pause';
+    btnPlay.classList.toggle('primary', !ui.paused);
+  });
+  const btnFollow = document.getElementById('btnFollow');
+  btnFollow.addEventListener('click', () => {
+    ui.followSel = !ui.followSel;
+    btnFollow.textContent = ui.followSel ? 'Follow: ON' : 'Follow: OFF';
+    btnFollow.classList.toggle('active', ui.followSel);
+  });
+
+  function setSpf(v) {
+    ui.spf = v;
+    document.getElementById('slSpf').value = v;
+    document.getElementById('vSpf').textContent = v;
+    document.querySelectorAll('.spd-btn').forEach(b => b.classList.toggle('active', +b.dataset.spf === v));
+  }
+  document.querySelectorAll('.spd-btn').forEach(b => b.addEventListener('click', () => setSpf(+b.dataset.spf)));
+  document.getElementById('slSpf').addEventListener('input', e => setSpf(+e.target.value));
+  document.getElementById('slChemOp').addEventListener('input', e => { ui.chemOpacity = (+e.target.value) / 100; document.getElementById('vChemOp').textContent = e.target.value + '%'; });
+
+  document.getElementById('swA2').addEventListener('change', e => sendConfig({ a2: e.target.checked ? 1 : 0 }));
+  document.getElementById('swB1').addEventListener('change', e => sendConfig({ b1: e.target.checked ? 1 : 0 }));
+  document.getElementById('swB2').addEventListener('change', e => sendConfig({ b2: e.target.checked ? 1 : 0 }));
+  document.getElementById('swB3').addEventListener('change', e => sendConfig({ b3: e.target.checked ? 1 : 0 }));
+  document.getElementById('swOrbit').addEventListener('change', e => { ui.orbitOn = e.target.checked; sendConfig({ orbit: e.target.checked ? 1 : 0 }); });
+  document.getElementById('swRadial').addEventListener('change', e => sendConfig({ radial: e.target.checked ? 1 : 0 }));
+  document.getElementById('swGated').addEventListener('change', e => sendConfig({ gated: e.target.checked ? 1 : 0 }));
+  document.getElementById('swNiche').addEventListener('change', e => sendConfig({ niche: e.target.checked ? 1 : 0 }));
+  document.getElementById('swRecomb').addEventListener('change', e => sendConfig({ recomb: e.target.checked ? 1 : 0 }));
+  document.getElementById('swStretch').addEventListener('change', e => sendConfig({ stretch: e.target.checked ? 1 : 0 }));
+  document.getElementById('swBiomes').addEventListener('change', e => sendConfig({ biomes: e.target.checked ? 1 : 0 }));
+  document.getElementById('swX1').addEventListener('change', e => sendConfig({ x1: e.target.checked ? 1 : 0 }));
+  document.getElementById('swRays').addEventListener('change', e => { ui.showRays = e.target.checked; renderWorld(); });
+  document.getElementById('swGutCol').addEventListener('change', e => { ui.gutColors = e.target.checked; renderWorld(); });
+  document.getElementById('slAlpha').addEventListener('input', e => { document.getElementById('vAlpha').textContent = (+e.target.value).toFixed(2); sendConfig({ alpha: e.target.value }); });
+  document.getElementById('slMu').addEventListener('input', e => { document.getElementById('vMu').textContent = (+e.target.value).toFixed(3); sendConfig({ mu: e.target.value }); });
+  document.getElementById('slA3').addEventListener('input', e => { document.getElementById('vA3').textContent = (+e.target.value).toFixed(2); sendConfig({ a3: e.target.value }); });
+  document.getElementById('slHmix').addEventListener('input', e => { document.getElementById('vHmix').textContent = (+e.target.value).toFixed(2); sendConfig({ hmix: e.target.value }); });
+
+  const btnHistDiet = document.getElementById('btnHistDiet'), btnHistAnat = document.getElementById('btnHistAnat');
+  btnHistDiet.addEventListener('click', () => { ui.predHistMode = 'diet'; btnHistDiet.classList.add('active'); btnHistAnat.classList.remove('active'); renderPredationHistogram(); renderSpeciesGallery(); });
+  btnHistAnat.addEventListener('click', () => { ui.predHistMode = 'anat'; btnHistAnat.classList.add('active'); btnHistDiet.classList.remove('active'); renderPredationHistogram(); renderSpeciesGallery(); });
+
+  const sparkBtns = {
+    act: document.getElementById('btnSparkAct'),
+    lv: document.getElementById('btnSparkLV'),
+    phase: document.getElementById('btnSparkPhase'),
+    clades: document.getElementById('btnSparkClades')
+  };
+  const redrawSpark = () => {
+    let nPred = 0, nSwim = 0; const bSet = new Set(), mSet = new Set();
+    for (const o of state.orgs) { bSet.add(o.bodyHash); mSet.add(o.metHash); if (o.cells.some(c => c.type === CELL_JAW)) nPred++; if (o.cells.some(c => c.type === CELL_MUSCLE)) nSwim++; }
+    renderSparkChart(bSet.size, mSet.size, state.alive ? Math.round(100 * nSwim / state.alive) : 0, state.alive ? Math.round(100 * nPred / state.alive) : 0, state.alive - nPred, nPred);
+  };
+  for (const [mode, btn] of Object.entries(sparkBtns)) {
+    btn.addEventListener('click', () => {
+      ui.sparkMode = mode;
+      for (const [m, b] of Object.entries(sparkBtns)) b.classList.toggle('active', m === mode);
+      redrawSpark();
+    });
+  }
+  sparkCanvas.addEventListener('pointermove', e => {
+    if (ui.sparkMode !== 'clades' || cladeHistory.length < 2) return;
+    const r = sparkCanvas.getBoundingClientRect();
+    const frac = clamp((e.clientX - r.left) / r.width, 0, 1);
+    cladeHoverIdx = Math.round(frac * (cladeHistory.length - 1));
+    redrawSpark();
+  });
+  sparkCanvas.addEventListener('pointerleave', () => {
+    if (cladeHoverIdx !== -1) { cladeHoverIdx = -1; redrawSpark(); }
+  });
+
+  document.querySelectorAll('.tool-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      ui.tool = btn.dataset.tool;
+      canvas.style.cursor = ui.tool === 'pan' ? 'grab' : 'crosshair';
+    });
+  });
+  function updateZoomLabel() { document.getElementById('zoomLabel').textContent = camZoom.toFixed(1) + '×'; }
+  document.getElementById('btnZoomIn').addEventListener('click', () => { camZoom = clamp(camZoom * 1.35, 1, 16); updateZoomLabel(); });
+  document.getElementById('btnZoomOut').addEventListener('click', () => { camZoom = clamp(camZoom / 1.35, 1, 16); updateZoomLabel(); });
+  document.getElementById('btnZoomReset').addEventListener('click', () => { camZoom = 1; camX = W * 0.5; camY = W * 0.5; ui.followSel = false; btnFollow.textContent = 'Follow: OFF'; btnFollow.classList.remove('active'); updateZoomLabel(); });
+
+  function clientToWorld(cx, cy) {
+    const r = canvas.getBoundingClientRect();
+    return [wrapPos(camX + ((cx - r.left) / r.width - 0.5) * W / camZoom), wrapPos(camY + ((cy - r.top) / r.height - 0.5) * W / camZoom)];
+  }
+  let dragging = false, lx = 0, ly = 0;
+  canvas.addEventListener('pointerdown', e => {
+    canvas.setPointerCapture(e.pointerId);
+    if (ui.tool === 'pan' || e.shiftKey || e.button === 1) { dragging = true; lx = e.clientX; ly = e.clientY; canvas.classList.add('dragging'); return; }
+    const [wx, wy] = clientToWorld(e.clientX, e.clientY);
+    if (ui.tool === 'inspect') {
+      let best = null, bestD2 = 28 * 28;
+      for (const o of state.orgs) {
+        if (o.cells.length === 0) continue;
+        const d2 = wrapDelta(o.cells[0].x - wx) ** 2 + wrapDelta(o.cells[0].y - wy) ** 2;
+        if (d2 < bestD2) { bestD2 = d2; best = o; }
+      }
+      selectedId = best ? best.id : -1;
+      needsRefresh = true;
+      updateSpeciesHighlight();
+    } else if (ui.tool === 'grazer' || ui.tool === 'pred') {
+      fetch(`/api/action?tool=${ui.tool}&x=${wx.toFixed(1)}&y=${wy.toFixed(1)}`).then(r => r.json()).then(d => { if (d.id > 0) selectedId = d.id; needsRefresh = true; }).catch(() => {});
+    } else if (ui.tool === 'feed') {
+      dragging = true;
+      fetch(`/api/action?tool=feed&x=${wx.toFixed(1)}&y=${wy.toFixed(1)}`).then(() => { needsRefresh = true; }).catch(() => {});
+    }
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    if (ui.tool === 'feed' && !e.shiftKey) {
+      const [wx, wy] = clientToWorld(e.clientX, e.clientY);
+      fetch(`/api/action?tool=feed&x=${wx.toFixed(1)}&y=${wy.toFixed(1)}`).catch(() => {});
+      return;
+    }
+    const r = canvas.getBoundingClientRect();
+    camX = wrapPos(camX - (e.clientX - lx) / r.width * W / camZoom);
+    camY = wrapPos(camY - (e.clientY - ly) / r.height * W / camZoom);
+    lx = e.clientX; ly = e.clientY;
+  });
+  canvas.addEventListener('pointerup', () => { dragging = false; canvas.classList.remove('dragging'); });
+  canvas.addEventListener('wheel', e => { e.preventDefault(); camZoom = clamp(camZoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15), 1, 16); updateZoomLabel(); }, { passive: false });
+
+  // =========================================================================
+  // High-Speed Native C Frame Pump (zero unnecessary polling when paused!)
+  // =========================================================================
+  let tick = 0, inFlight = false, needsRefresh = true;
+  async function pump() {
+    if (!inFlight) {
+      if (!ui.paused || needsRefresh) {
+        inFlight = true;
+        const doRefresh = needsRefresh;
+        needsRefresh = false;
+        try {
+          const steps = ui.paused ? 0 : ui.spf;
+          const resp = await fetch(`/api/frame?steps=${steps}&sel=${selectedId}`);
+          if (resp.ok) {
+            const buf = await resp.arrayBuffer();
+            decodeFrame(buf);
+            renderWorld();
+            if (doRefresh || ++tick % 12 === 0) updateDashboard();
+          }
+        } catch (err) {
+          document.getElementById('hSpeed').textContent = 'DISCONNECTED';
+        }
+        inFlight = false;
+      } else {
+        renderWorld();
+      }
+    }
+    requestAnimationFrame(pump);
+  }
+  requestAnimationFrame(pump);
+})();
+</script>
+</body>
+</html>

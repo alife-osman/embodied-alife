@@ -1,0 +1,31 @@
+# Compiled binaries
+embodied_server
+test_suite
+bench_1m
+bench_500k
+timeshift_assay
+*.o
+*.dSYM/
+
+# Logs & binary world snapshots
+*.log
+bench_*_logs/
+snapshots/
+*.emb
+
+# Local / internal notes & legacy prototypes (kept out of public repo)
+FLOW_LENIA_TRANSFER.md
+BENCHMARK_500K.md
+BENCHMARK_1M.md
+BENCHMARK_1M_V2.md
+run_bench_500k.sh
+web/index.html
+src/bench_500k.c
+src/timeshift_assay.c
+src/inspect_evo.c
+src/test_chemotaxis.c
+src/test_primordial.c
+
+# OS / editor noise
+.DS_Store
+*.swp

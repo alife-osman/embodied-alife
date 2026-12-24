@@ -1,0 +1,267 @@
+# Embodied Alife — 2,000,000-Step Benchmark Report (Engine v3)
+
+**Date:** 2026-12-23  
+**Seeds:** `101`, `202` (`2 × 2,000,000 = 4,000,000` steps; `~2,241–2,283` generations per seed)  
+**Config:** `ECO_E2`, `1280×1280` (`128×128` grid, `max_orgs = 1440`), `Many Faint Wisps` (`mode = 2`), `sw_alloc_alpha = 1.40`, `sw_gated_eyes = true`, Kleiber maintenance (`0.045 + 0.011·cells`), Pfeiffer/Schuster rate–yield chemistry (`Δ=1: 2.0 E/mol`, `Δ≥2: 1.5 E/mol`), whole-prey fatal ingestion, free `node 0` mutation, structural-only active hinges.  
+**Resumable Snapshots Saved at `t = 2,000,000`:**
+- `snapshots/bench2m_s101_t2000k.emb` (`8.6 MB`)
+- `snapshots/bench2m_s202_t2000k.emb` (`8.6 MB`)
+
+---
+
+## 1. Executive Summary: Does Evolution Plateau by 2,000,000 Steps?
+
+**Honest answer: Directional optimization plateaus around `t ≈ 800k–1,000k`, transitioning into sustained Red Queen cycling and episodic morphological radiations — neither static stasis nor unbounded directional escalation.**
+
+| Metric (at `t = 2,000,000`) | Seed 101 | Seed 202 | Notes |
+|---|---:|---:|---|
+| Wall time / Throughput | `1470.2 s` (`1360 st/s`) | `1542.9 s` (`1296 st/s`) | Exact energy conservation `rel\|dE\| ≈ 1.0–1.3 × 10⁻⁹` |
+| Generations / Total Deaths / Pred Kills | `2,241` / `1.29M` / `878k` | `2,283` / `1.32M` / `944k` | `68–71%` of all mortality is active predation! |
+| Adjacent `200k` Time-Shift (`dir / coex / rev`) | `6 / 2 / 2` of `10` | `3 / 0 / 1` of `10` | Active reversals up to `t = 1800k` |
+| Long Span `2000k vs 0k` (`s50` / `s_ij`) | `+0.569` / `+0.720` | `+0.573` / `+0.813` | Large net adaptation over primordial founders |
+| Late Span `2000k vs 1200k` (`s50`) | **`-0.111`** (`s_ji = +0.668`) | **`-0.062`** | Late block is non-transitive / neutral (Red Queen!) |
+| Dominant Guilds (`t = 2M`) | `2G1M(1H): 80%`, `1G1M1J(1H): 14%` | `2G1M(1H): 71%`, `1G1M1J(1H): 19%`, `2G1M2E(1H): 3%` | Locked in `1H` (`c ≈ 3.0–3.4`) across both seeds |
+| Chemical Cascade (`C0 / C1 / C2 / C3+ / C6`) | `42 / 37 / 14 / 0 / 7%` | `47 / 35 / 7 / 1 / 11%` | Stable **4-tier** web (`C0→C1→C2` + `C6` carrion) |
+| Peak `EYE` / Final `EYE` | `2%` / `0%` | **`25%`** (`1600k`) / `3%` | `1G1M2E1J(1H)` held `11–18%` for `600k` steps! |
+| Functional `REC` Knockout (`s_rec`) | **`+0.201`** | **`+0.354`** | Recurrent CTRNN dynamics strongly causal |
+| Functional `EYE` Knockout (`s_eye_ko`) | n/a (`n = 0`) | **`+0.116`** (`n = 4`) | Evolved stereo vision is causally useful! |
+
+---
+
+## 2. Full 0k → 2,000k Trajectories
+
+### Seed 101 (`bench_2m_logs/s101.log`)
+| Step | N | Gen | Cells | MUS | AH1 | AH2 | EYE | JAW | ARM | BRN | `C0/C1/C2/C3+/C6` (%) | `Pr (Ob / NoG)` | Top 3 Body Plans |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|
+| `0k` | 192 | 0 | 1.0 | 0% | 0% | 0% | 0% | 0% | 0% | 0% | `100 / 0 / 0 / 0 / 0` | `0% (0/0)` | `1G(0H):100%` |
+| `200k` | 660 | 153 | 2.1 | 88% | 15% | 2% | 2% | 0% | 0% | 0% | `65 / 26 / 9 / 0 / 0` | `0% (0/0)` | `1G1M(0H):72%`, `1G2M(1H):14%`, `1G(0H):10%` |
+| `400k` | 420 | 370 | 3.0 | 100% | 95% | 3% | 0% | 19% | 0% | 0% | `69 / 18 / 11 / 0 / 3` | `16% (10/0)` | `2G1M(1H):52%`, `1G2M(1H):26%`, `1G1M1J(1H):14%` |
+| `600k` | 617 | 602 | 3.0 | 99% | 95% | 0% | 0% | 19% | 0% | 1% | `40 / 49 / 8 / 0 / 2` | `15% (3/0)` | `2G1M(1H):77%`, `1G1M1J(1H):18%` |
+| `800k` | 438 | 813 | 3.0 | 99% | 96% | 1% | 0% | 23% | 0% | 0% | `46 / 35 / 5 / 1 / 13` | `18% (1/0)` | `2G1M(1H):66%`, `1G1M1J(1H):21%`, `1G2M(1H):8%` |
+| `1000k` | 495 | 1072 | 3.0 | 100% | 96% | 0% | 1% | 26% | 1% | 0% | `48 / 37 / 0 / 0 / 15` | `20% (2/0)` | `2G1M(1H):70%`, `1G1M1J(1H):24%` |
+| `1200k` | 480 | 1329 | 3.0 | 99% | 95% | 1% | 0% | 22% | 1% | 1% | `53 / 36 / 1 / 0 / 11` | `16% (1/0)` | `2G1M(1H):74%`, `1G1M1J(1H):20%` |
+| `1400k` | 392 | 1570 | 3.0 | 100% | 97% | 1% | 0% | **38%** | 1% | 1% | `48 / 28 / 0 / 0 / 23` | **`31% (12/0)`** | `2G1M(1H):59%`, `1G1M1J(1H):36%` |
+| `1600k` | 470 | 1796 | 3.0 | 99% | 94% | 0% | 1% | 24% | 1% | 0% | `54 / 23 / 9 / 0 / 14` | `17% (1/0)` | `2G1M(1H):69%`, `1G1M1J(1H):23%` |
+| `1800k` | 507 | 2022 | 3.0 | 98% | 95% | 0% | 1% | 23% | 0% | 1% | `43 / 25 / 19 / 0 / 13` | `18% (0/0)` | `2G1M(1H):71%`, `1G1M1J(1H):21%` |
+| `2000k` | 649 | 2241 | 3.0 | 97% | 94% | 1% | 0% | 14% | 0% | 1% | `42 / 37 / 14 / 0 / 7` | `13% (1/0)` | `2G1M(1H):80%`, `1G1M1J(1H):14%` |
+
+### Seed 202 (`bench_2m_logs/s202.log`)
+| Step | N | Gen | Cells | MUS | AH1 | AH2 | EYE | JAW | ARM | BRN | `C0/C1/C2/C3+/C6` (%) | `Pr (Ob / NoG)` | Top 3 Body Plans |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---|
+| `0k` | 192 | 0 | 1.0 | 0% | 0% | 0% | 0% | 0% | 0% | 0% | `100 / 0 / 0 / 0 / 0` | `0% (0/0)` | `1G(0H):100%` |
+| `200k` | 748 | 170 | 1.8 | 39% | 37% | 1% | 2% | 10% | 2% | 0% | `54 / 18 / 20 / 0 / 9` | `8% (3/0)` | `1G(0H):57%`, `1G2M(1H):16%`, `2G1M(1H):11%` |
+| `400k` | 495 | 344 | 3.0 | 100% | 96% | 2% | 1% | 10% | 0% | 0% | `58 / 32 / 0 / 0 / 10` | `8% (0/0)` | `1G2M(1H):86%`, `1G1M1J(1H):9%`, `1G3M(2H):2%` |
+| `600k` | 619 | 539 | 3.0 | 99% | 95% | 1% | 0% | 23% | 1% | 0% | `42 / 28 / 17 / 1 / 12` | `17% (3/0)` | `2G1M(1H):73%`, `1G1M1J(1H):20%` |
+| `800k` | 692 | 792 | 3.0 | 99% | 95% | 1% | 0% | 21% | 0% | 1% | `36 / 33 / 20 / 1 / 11` | `17% (3/0)` | `2G1M(1H):75%`, `1G1M1J(1H):18%` |
+| `1000k` | 437 | 1041 | 3.2 | 99% | 97% | 0% | **11%** | 15% | 0% | 1% | `53 / 32 / 7 / 0 / 8` | `12% (1/0)` | `2G1M(1H):81%`, **`1G1M2E1J(1H):11%`** |
+| `1200k` | 502 | 1289 | 3.3 | 99% | 95% | 2% | **14%** | 15% | 0% | 1% | `47 / 31 / 13 / 1 / 8` | `12% (0/0)` | `2G1M(1H):80%`, **`1G1M2E1J(1H):14%`** |
+| `1400k` | 422 | 1552 | 3.4 | 98% | 92% | 2% | **19%** | 19% | 0% | 0% | `41 / 34 / 14 / 0 / 11` | `15% (0/0)` | `2G1M(1H):73%`, **`1G1M2E1J(1H):18%`** |
+| `1600k` | 507 | 1813 | 3.4 | 98% | 94% | 1% | **25%** | 19% | 0% | 0% | `43 / 44 / 3 / 0 / 10` | `14% (4/0)` | `2G1M(1H):69%`, **`1G1M2E1J(1H):18%`**, **`2G1M1E(1H):7%`** |
+| `1800k` | 792 | 2047 | 3.0 | 98% | 94% | 1% | 1% | 12% | 0% | 1% | `49 / 29 / 15 / 0 / 6` | `10% (0/0)` | `2G1M(1H):82%`, `1G1M1J(1H):11%` |
+| `2000k` | 555 | 2283 | 3.1 | 97% | 94% | 1% | 3% | 19% | 1% | 0% | `47 / 35 / 7 / 1 / 11` | `17% (1/0)` | `2G1M(1H):71%`, `1G1M1J(1H):19%`, **`2G1M2E(1H):3%`** |
+
+---
+
+## 3. Time-Shift Competition Dynamics (`T = 3,500`, 3 reps per pair)
+
+### Seed 101
+- **0k → 1000k (Directional + Coexistence):** `200k vs 0k (+0.309)`, `400k vs 200k (+0.127)`, `600k vs 400k (+0.338, COEX)`, `800k vs 600k (+0.179, COEX)`, `1000k vs 800k (+0.195)`. Net `1000k vs 0k = +0.640` (`s_ij = +1.069`).
+- **1000k → 2000k (Red Queen Cycling):** `1200k vs 1000k` NEUTRAL (`-0.021`), **`1400k vs 1200k` REVERSAL (`-0.334`, `s_ji = +0.536`)**, `1600k vs 1400k` DIRECTIONAL+ (`+0.381`), **`1800k vs 1600k` REVERSAL (`-0.168`)**, `2000k vs 1800k` NEUTRAL (`-0.092`).
+- **Late Spans:** `2000k vs 800k` (`s50 = -0.108`, mutual rare-invasion `s_ij = +0.238, s_ji = +0.462`), `2000k vs 1200k` (`s50 = -0.111, s_ji = +0.668`), `2000k vs 1600k` (`s50 = -0.009`).
+
+### Seed 202
+- **0k → 800k (Directional Climb):** `200k vs 0k (+0.293)`, `600k vs 400k (+0.637)`, `800k vs 600k (+0.172)`. Net `1000k vs 0k = +0.583`.
+- **800k → 2000k (Sensory Radiation + Reversal):** Mostly neutral adjacent shifts while `1G1M2E1J(1H)` held `11–18%` for `600k` steps, then a sharp **`1600k vs 1400k` REVERSAL (`-0.430`)** right before the eyed predator clade collapsed at `1800k` (`EYE: 25% → 1%`), followed by `2000k vs 1600k` recovering (`+0.185`).
+
+---
+
+## 4. Key Scientific Takeaways & Barrier Diagnostics
+
+1. **Macroevolutionary contingency across seeds (why `s101`/`s202` stayed `1H` while the live seed radiated to `2H`/`3H` armored vipers):**
+   - Both `s101` and `s202` converged tightly into the 3-cell `1H` equilibrium (`2G1M(1H)` + `1G1M1J(1H)`), whereas the live viewer seed (exact same engine!) hit a lucky same-enzyme `3G1M(2H)` snake transition early, which unlocked a completely different evolutionary trajectory (`2H` snakes → `3H` `3G2M` → `3H` `2G1M2J` vipers → `2G1M2J1A` armored monsters).
+   - **Why `1H → 2H` is a stochastic barrier:** Adding a 4th cell to `2G1M(1H)` raises `min_rep` by `+25%` (`84.5 → 105.5 E`) and, if it is a `GUT` with a different enzyme, immediately incurs a `~24%` `x^1.4` guild-split penalty. Only a mutant that *both* avoids guild-splitting (same enzyme or `JAW`/`ARMOR`) *and* attaches directly to `M` or its child unlocks `2H`.
+2. **Evolved stereo vision works — and collapses under violent turnover:**
+   - In `s202`, stereo-eyed `1G1M2E1J(1H)` predators persisted for `600,000` steps (`~770` generations), reaching `25%` total `EYE` at `t = 1600k`, and at `t = 2000k` the `EYE` knockout confirmed **`s_eye_ko = +0.116`** (real causal visual utility).
+   - Yet eyes still died back (`25% → 1%`) during predator–prey turnover — matching the exact collapse observed live! (Note: the hand-grafted `EYE pre-wired` assay at `t = 2M` scored `-0.496` / `-1.261` because blindly overwriting `h[1]` disrupted the residents' evolved recurrent CPG oscillator, which itself carries **`s_rec = +0.201 / +0.354`**!)
+3. **Why `CELL_BRAIN` (`BRN = 0–1%`) and gutless predators (`NoG = 0%`) never took over:**
+   - **`BRN` upfront cost:** `s_brn_cost = -0.178` (`s101`) and `-0.524` (`s202`). Even with zeroed `w_out`, paying `+6.0` build energy, `+10.5` extra yolk, and `+1` cell of drag before a second mutation wires `w_out` is too steep a valley.
+   - **Obligate predation (`Ob` up to `12%`, `NoG = 0%`):** `1G1M1J(1H)` relies on its single `GUT` both as the 3rd structural cell forming a `1H` hinge *and* as a `C6` carrion / backup energy buffer during Volterra prey busts.
+4. **The `1M → 3H` single-muscle hub exploit (identified from live observation):**
+   - In `org_grow_next_cell`, every structural `(gp, parent, child)` triple touching `MUSCLE` gets full `k_scull = 1.25` thrust with no per-muscle power cap, allowing a single `1M` hub with 3+ branches (`2G1M2J1A`) to generate `3–4×` thrust from `1M`. Capping mechanical thrust **per `MUSCLE` cell** is the cleanest next physics upgrade to force genuine multi-muscle (`2M`, `3M`) undulation.
+
+---
+
+## 5. How to Resume or Inspect the Saved 2M Snapshots
+
+- **Load directly into the live viewer** (restart `./run_c_viewer.sh` to pick up the new `/api/save` & `/api/load` buttons, then select either snapshot in the dropdown — or launch directly):
+  ```bash
+  ./embodied_server 8765 snapshots/bench2m_s202_t2000k.emb
+  ```
+- **Resume either run headlessly from `t = 2,000,000` to `t = 4,000,000`:**
+  ```bash
+  ./bench_1m 202 2000000 2 1.40 snapshots/bench4m_s202_t4000k.emb snapshots/bench2m_s202_t2000k.emb
+  ```
+
+---
+
+## 6. Engine v4 Comparison (2,000,000 Steps, Same Seeds `101` & `202`)
+
+**v4 changes tested:** Per-muscle power conservation (`mus_scale = min(1, n_mus / n_act_hng)` on torque & thrust, closing the `1M → 3H` hub exploit while boosting true `2M 2H` to `225–369 px`), plus streamlined flush form drag & lower mass for `CELL_EYE` (`0.35×` drag, `0.22` mass) and `CELL_BRAIN` (`0.25×` drag, `0.25` mass).  
+**Resumable Snapshots Saved at `t = 2,000,000`:**
+- `snapshots/bench2m_v4_s101_t2000k.emb` (`8.6 MB`)
+- `snapshots/bench2m_v4_s202_t2000k.emb` (`8.6 MB`)
+
+### Side-by-Side: v3 vs. v4 (`0k → 2,000k`)
+
+| Metric | `s101` v3 | **`s101` v4** | `s202` v3 | **`s202` v4** |
+|---|---:|---:|---:|---:|
+| Mean / Peak `AH2` (`2H+` swimmers) | `0–3%` | **`48–80%`** (all 2M!) | `0–2%` | `0–1%` (stayed `1H`) |
+| Dominant Grazer (`t = 2M`) | `2G1M(1H): 80%` | **`2G2M(2H): 47%`** + `2G1M(1H): 28%` | `2G1M(1H): 71%` | `2G1M(1H): 72%` |
+| Predators & Armor Waves | `1G1M1J(1H)`, `ARM ≤ 1%` | **`1G1M2J1A(2H): 17%`**, **`1G1M3J(2H): 24%`**, **`ARM = 20%`** | `1G1M2E1J(1H): 18%`, `ARM ≤ 2%` | **`1G1M1A(1H)` armored prey `18%`**, `1G1M1J(1H): 21%` |
+| Peak `EYE` / Peak `BRN` | `2%` / `1%` | **`15%`** / **`5%`** (`1400k`) | `25%` / `1%` | `11%` (`2G1M1E`) / `1%` |
+| Deep Chemistry `C3+` Peak | `1%` | **`21%`** (`600k`, 5-tier web!) | `1%` | `0%` (4-tier `C0/1/2/6`) |
+| `REC` Knockout (`t = 2M`) | `+0.201` | `-0.087` (myogenic `2G2M`!) | `+0.354` | **`+0.429`** (`s_self = +0.033`) |
+| Exact Energy Ledger `rel\|dE\|` | `1.33 × 10⁻⁹` | **`3.13 × 10⁻¹⁰`** | `1.02 × 10⁻⁹` | **`4.27 × 10⁻¹⁰`** |
+
+### Key Insights from v4
+1. **True `2M 2H` (`2G2M(2H)`) broke out immediately on `s101` (`52%` by `200k`, peaking at `80%` `AH2` at `1200k`)** and persisted for all 2,000,000 steps — unlocking `ARM = 20%` (`1G1M2J1A`), triple-jawed `1G1M3J` (`24%`), deep `C3+ = 21%` chemistry, and a `15% EYE + 5% BRN` pulse at `1400k`!
+2. **Armored prey (`1G1M1A(1H): 18%`) also evolved independently on `s202`** (`800k–1200k`), temporarily suppressing predators from `24% → 11%` before another predator/eye cycle took over.
+3. **Why `s202` still stayed `1H` (and why `s101`'s `2G2M` had `s_rec = -0.087`):** Confirmed the exact `1H → 2H` steering-cable discontinuity — `1H` steered on `out[1]` (`k_steer = 0.28`), while `2H` dropped `k_steer = 0.00` and switched steering to `out[2]`. `s101` crossed to `2G2M` early (`< 200k`) before `1H` perfected `out[1]` steering; `s202` perfected `1H` steering first and was then locked out of `2H`.
+4. **v4.1 steering-continuity fix applied immediately after this benchmark:** `2H`/`3H` now preserve `1H`'s evolved steering channel (`out[(first_hm+1)%4]`) and smooth `k_steer = 0.28 · myo_w / n_act_hng` during myogenic mode, fading cleanly to `0` as multi-phase neural CPG swimming (`myo_w → 0`) takes over.
+
+---
+
+## 7. Engine v4.1 Reflex-vs-CPG Telemetry Benchmark (2,000,000 Steps, Seeds `101` & `202`)
+
+**v4.1 changes tested:** `1H → 2H → 3H` steering-channel continuity (`steer_sig = out[(first_hm+1)%4]`, `k_steer = 0.28·myo_w / n_act_hng`), duplicated-muscle anti-C-curl guard (`!has_multi_phase => myo_w = 1`), and strictly monotonic `du` ramp (`myo_w = 1 - 10·du`, `stroke = myo_w·1.20·|u| + clamp(16·du, 0, 1.65)`), plus 40-step cycle-averaged reflex-vs-CPG telemetry (`mp%`, `myo`, `CPG%`, `du`).  
+**Resumable Snapshots Saved at `t = 2,000,000`:**
+- `snapshots/bench2m_v41_s101_t2000k.emb` (`8.6 MB`)
+- `snapshots/bench2m_v41_s202_t2000k.emb` (`8.6 MB`)
+
+### Verdict on Reflex Mode: Do They Ever Move Off `myo_w = 1`?
+**No — `CPG = 0%` and `myo = 0.99–1.00` (`du = 0.000–0.012`) across every snapshot of both 2M-step runs.**
+
+| Metric | `s101` v4.1 | `s202` v4.1 |
+|---|---:|---:|
+| `AH2` (`2H+` swimmers) | `16–61%` (`61%` at `t = 2M`) | `0–8%` (`8%` at `t = 2M`) |
+| Multi-phase `2H+` (`mp%`) | `52%` at `400k` → **`0–1%`** (`600k–2M`) | `0%` (`50%` transient at `1200k`) |
+| Mean `myo_w` / `CPG%` (`myo < 0.75`) | **`0.99–1.00` / `0%`** | **`1.00` / `0%`** |
+| Mean `2H+` motor slew `du` | `0.000–0.003` | `0.000–0.012` |
+| Peak / Final `BRN` (`CELL_BRAIN`) | **`12%`** at `t = 2M` (`s_brn_ko = +0.025`) | **`24%`** (`1G1M1J2B` held `13–23%` for `1M` steps! `s_brn_cost = -0.023`) |
+| Peak `EYE` | **`28%`** (`2G1M1E1J(2H): 20%` at `1600k`) | **`12%`** (`1G1M2E1J: 11%` at `400k`) |
+| `REC` Knockout (`t = 2M`) | **`+0.301`** (recovered from v4's `-0.087`!) | **`+0.135`** (`s_self = -0.024`) |
+| Total Kills / Ledger `rel\|dE\|` | `997,280` / `9.37 × 10⁻¹⁰` | `1,015,771` / `4.02 × 10⁻¹⁰` |
+
+### Key Conclusions
+1. **Reflex mode is a global evolutionary attractor:** Even with a strictly positive gradient in `du` (`+4.0·du`) and `52%` multi-phase `2G2M` at `400k`, evolution kept `myo_w = 1.00` (`CPG = 0%`) across all `4,000,000` steps — riding the free metachronal wave while using its recurrent CTRNN (`s_rec = +0.301 / +0.135`) for steering, memory, and sensory modulation instead of motor oscillation.
+2. **v4.1 fixed steering & unlocked persistent `CELL_BRAIN` lineages:** `s101` reached `61% AH2` *with* positive `s_rec = +0.301` (plus `28% EYE` at `1600k` and `12% BRN` at `2M`), and `s202` sustained **double-brained `1G1M1J2B` predators (`13–23%`) for 1,000,000 straight steps** (`s_brn_cost = -0.023`, neutral entry barrier achieved!).
+3. **Next physics frontier (`TODO.md` v5):** To see genuine neural CPG swimming evolve, we need to remove the free `myo_w` global clock altogether (e.g., local proprioceptive stretch-reflex muscles or separate `CELL_CILIA` vs. pure-RFT `CELL_MUSCLE`).
+
+---
+
+## 8. Engine v4.2 Persistent Coral-Reef Niche Construction (2,000,000 Steps, Seeds `101` & `202`)
+
+**v4.2 changes tested:** Persistent secreted biofilm/coral matrix (`sw_niche_struct = true`, `MATRIX_POT = 1`, `MATRIX_MAX = 24`) with nutrient trapping (`mat / (mat + 4)`), calcified `CELL_ARMOR` skeletons + predation battleground deposition, physical coral cover (`1 / (1 + 0.12·mat)` up to `3.88×`), crevice drag & dense wall bounce (`mat ≥ 10`), pure-breaking coral-chipping jaws (`0 E`), `sens[9]` reef sense + `CELL_EYE` wall detection/occlusion, plus anti-bumper/anti-catapult & mass-scaled `e_max` fixes.  
+**Resumable v2 Snapshots Saved at `t = 2,000,000`:**
+- `snapshots/bench2m_reef_s101_t2000k.emb` (`8.7 MB`)
+- `snapshots/bench2m_reef_s202_t2000k.emb` (`8.7 MB`)
+
+### Side-by-Side: v4.1 (No Reefs) vs. v4.2 (Coral Reefs, Same Seeds `101` & `202`)
+
+| Metric (over `0k → 2,000k`) | `s101` v4.1 | **`s101` v4.2 (Reefs)** | `s202` v4.1 | **`s202` v4.2 (Reefs)** |
+|---|---:|---:|---:|---:|
+| Reef Coverage `Mat%` / Dense `Rf%` | `0%` / `0%` | **`19–37%` / `3–17%`** | `0%` / `0%` | **`17–38%` / `2–10%`** |
+| Organisms Sheltering in Reefs (`in%`) | `0%` | **`20–37%`** | `0%` | **`18–38%`** |
+| Worst Crash Trough (`minN_trough`) | `~159` | **`335`** (`>2×` higher!) | `~159` | **`254`** |
+| Peak / Final `EYE` (Stereo Vision) | `28%` / `1%` | `28%` / `1%` | `12%` / `0%` | **`99%` / `84%`** (**held `84–99%` for `1.2M` steps!!**) |
+| Peak / Final `BRN` (`CELL_BRAIN`) | `12%` / `12%` | `9%` / `1%` | `24%` / `0%` | **`16%` / `16%`** (`2G1M2B` rising `600k→2M`!) |
+| Peak `ARM` (Coral Builders) | `1%` | **`43%`** (`1G1M1A`) | `1%` | `1%` |
+| Mean Adult Cells (`t = 2M`) | `3.8` | `3.0` | `3.1` | **`5.0`** (`2G1M2E` + `1G1M2E1J` + `2G1M2B`!) |
+| Late Span `2000k vs 800k` / `vs 1200k` | `-0.334` / `-0.162` | `+0.416` / `-0.284` | `+0.063` / `-0.026` | **`+0.886` / `+0.182`** (sustained late gain!) |
+| Adjacent `200k` Shifts (`dir/coex/rev`) | `3 / 1 / 3` | **`5 / 1 / 1`** (`+0.127` at `2M`!) | `3 / 1 / 2` | `1 / 2 / 4` |
+| Knockouts at `t = 2M` (`REC` / `EYE` / `BRN`) | `+0.30` / `-0.04` / `+0.03` | **`+0.282`** / n/a / n/a | `+0.14` / n/a / `+0.06` | **`+0.094` / `+0.091` (`n=53`) / `+0.080` (`n=10`)** |
+| Total Kills / Ledger `rel\|dE\|` | `997k` / `9.4e-10` | `1.10M` / `2.73e-09` | `1.02M` / `4.0e-10` | `934k` / `1.08e-09` |
+
+### Key Conclusions
+1. **Coral refugia solved the predator-crash novelty wipeout:** Both seeds maintained `17–38%` persistent matrix coverage (`20–38%` of organisms inside reefs) for all `2,000,000` steps, roughly **doubling the population crash floor** (`minN_trough = 254–335` vs. `159`).
+2. **First-ever permanent fixation of stereo vision + co-evolving brain cells (`s202`):** With reef cover preventing predator wipeouts and coral walls creating genuine spatial navigation problems, **`EYE` fixed at `84–99%` for `1,200,000` straight steps** (`2G1M2E: 51%` + `1G1M2E1J: 27%`) while double-brained **`2G1M2B`** grazers steadily climbed to `15%`. At `t = 2,000,000`, **all three causal knockouts were simultaneously positive** (`s_rec = +0.094`, `s_eye_ko = +0.091`, `s_brn_ko = +0.080`), and late time-shifts stayed strongly positive (`2000k vs 800k = +0.886`, `2000k vs 1200k = +0.182`).
+3. **Honest trade-off observed (`AH2 = 1%`):** Because crevice physics favored compact `n_struct ≤ 3` bodies (`2G1M2E`, `1G1M2E1J`, `2G1M2B` — 5 total cells, 3 structural!) over bulky `n_struct ≥ 4` unarmored cruisers (`2G2M`), both reef runs stayed `1H` (`95–96%`). Increasing the crevice threshold from `n_struct ≥ 4` to `n_struct ≥ 5` (or letting `2H` swimmers thrive in open-water corridors between slightly sparser reefs) is an easy future lever if we want open-ocean `2H` pelagic swimmers coexisting with compact `1H` reef-dwellers.
+
+---
+
+## 9. Engine v4.2b Compact Coral Atolls — Bi-Biome Tuning (2,000,000 Steps, Seeds `101` & `202`)
+
+**v4.2b changes tested:** Thin biofilm crumbs (`mat ≤ 3`) erode `6×` faster (`p = 40/1024`) while thick coral (`mat ≥ 4`) stays durable; casual unarmored deposition toned down (`shell_frac = 0.06`, `sec > 0.35`, `cap = 6`); bi-biome drag (`mat < 6` mild uniform `+0.03·mat`, crevice barrier only at `mat ≥ 6`).  
+**Resumable v2 Snapshots Saved at `t = 2,000,000`:**
+- `snapshots/bench2m_atoll_s101_t2000k.emb` (`8.7 MB`)
+- `snapshots/bench2m_atoll_s202_t2000k.emb` (`8.7 MB`)
+
+### Results Summary
+| Metric (`0k → 2,000k`) | `s101` v4.2b (Atolls) | **`s202` v4.2b (Atolls)** |
+|---|---:|---:|
+| `AH2` (`2H+` Pelagic Swimmers) | **`52–94%`** (`87%` at `2M`!) | **`24–58%`** (`48%` at `2M`, **exact 48/48 split with `1H`!**) |
+| Reef Coverage `Mat%` / Dense `Rf%` | `0–9%` / `0–1%` (too sparse!) | `4–15%` / `0–1%` |
+| `BRN` (`CELL_BRAIN`) / `H` | `0–5%` / `2.0` | **`41–73%`** (**held `41–73%` for `1.6M` steps! `H = 3.0–3.5`**) |
+| Peak `EYE` / Deep `C3+` | `10%` / **`25%`** (`1200k`) | `17%` (`1G1M2E1J` at `1600k`) / `2%` |
+| Worst Crash Trough (`minN_trough`) | `71` (predator takeover at `1600k`: `JAW = 100%`, `N = 91`) | **`206`** (stable all 2M steps!) |
+| Knockouts at `t = 2M` (`SELF` / `REC` / `BRN`) | `-0.006` / `-0.167` / n/a | `-0.033` / `-0.335` / **`+0.132` (`n = 35`!!)** |
+| Dominant Guilds (`t = 2M`) | `2G1M1J(2H): 58%`, `2G1M2J(2H): 26%` | **`2G1M2B(1H): 44%`**, **`1G1M2J(2H): 25%`**, **`2G2M(2H): 21%`** |
+
+### Key Conclusions
+1. **`2H` pelagic swimmers came roaring back on BOTH seeds (`87%` on `s101`, `48%` on `s202`),** and on `s202` achieved **1.4M-step bi-biome coexistence** between **`2G2M(2H)` + `1G1M2J(2H)`** open-ocean swimmers and double-brained **`2G1M2B(1H)` (`44%`)** specialists!
+2. **Strongest causal `CELL_BRAIN` result yet (`s_brn_ko = +0.132`, `n = 35` vs. `s_self = -0.033`)** on `s202`, with `BRN = 41–73%` sustained for `1,600,000` straight steps!
+3. **Clear calibration bracket for reef density:** Sprawling v4.2 reefs (`Mat = 20–38%, Rf = 4–17%`) suppressed `2H` (`1%`) while eliminating crashes (`minN = 254–335`) and fixing `EYE = 84–99%`; sparse v4.2b atolls (`Mat = 4–15%, Rf = 0–1%`) brought back `2H` (`48–87%`) and `BRN` (`48–73%`), but thinned `Rf` enough that `s101` experienced a late `JAW = 100%` cannibalistic crash (`N = 91`). The sweet spot sits right in between (`Rf ≈ 3–6%`, `Mat ≈ 12–18%`).
+
+---
+
+## 10. Engine v4.2b + Radial / Hox Segment Duplication (`sw_radial_seg = ON`, 2M Steps, Seeds `101` & `202`)
+
+**Change tested:** Enabled `sw_radial_seg = true` (radial `3×`/`4×` rings + Hox-style straight spine segment duplication) on the exact same v4.2b compact coral-atoll physics.  
+**Resumable v2 Snapshots Saved at `t = 2,000,000`:**
+- `snapshots/bench2m_rad_s101_t2000k.emb` (`8.7 MB`)
+- `snapshots/bench2m_rad_s202_t2000k.emb` (`8.7 MB`)
+
+### Results Summary
+| Metric (`0k → 2,000k`) | `s101` (`rad = ON`) | **`s202` (`rad = ON`)** |
+|---|---:|---:|
+| `RAD%` (3×/4× radial rings) | `0–1%` (bilateral wins) | `0%` (bilateral wins) |
+| `AH2` at `t = 200k` (breakout speed!) | **`25%`** (vs `0%` with `rad=OFF`!) | **`51%`** (`3G1M: 26%`, `1G3M: 19%`!) |
+| `AH2` sustained (`200k → 2,000k`) | **`25–52%`** (`52%` at `2M`!) | **`23–58%`** (`25%` at `2M`) |
+| Worst Crash Trough (`minN_trough`) | **`205`** (vs `71` with `rad=OFF`!) | **`264`** (zero crashes all 2M!) |
+| Late Radiations (`1800k → 2000k`) | `2G1M(1H): 42%`, `3G1M(2H): 24%`, `1G1M2J(2H): 18%`, `ARM: 9%` | **`1G1M2E1A(1H): 38%`** (`EYE=40%, ARM=41%`), **`5G1M(2H): 20%`** (`1800k`), **`Rf=13%`, `N=1245`, `C3+=12%`!** |
+| Knockouts at `t = 2M` (`REC` / `EYE`) | **`+0.574`** / **`+0.162`** (`n=2`) | `+0.085` / `+0.017` (`n=22`) |
+| Exact Energy Ledger `rel\|dE\|` | `3.14 × 10⁻¹¹` | `4.35 × 10⁻¹⁰` |
+
+### Key Conclusions
+1. **Hox segment duplication (`Seg`) is a massive accelerator (`2/2` seeds):** Cut `2H` emergence time from `600k–1M` down to **`< 200k`** on both seeds, enabled `5G1M(2H)` multi-segment mega-grazers & `1G3M(2H)` spines, eliminated `s101`'s late predator collapse (`minN_trough: 71 → 205`), and drove **`s_rec = +0.574`** (highest causal recurrence measured in the project!).
+2. **Bi-biome coexistence achieved at `t = 2M` on `s202`:** Stereo-eyed armored coral-builders (**`1G1M2E1A(1H): 38%`**, `Rf = 13%`, `Mat = 22%`, `N = 1,245`, `C3+ = 12%`) thrived right alongside fast `2H` pelagic swimmers (`3G1M(2H): 22%`) and `2G1M(1H): 31%`.
+3. **Radial rings (`RAD = 0–1%`)** did not outcompete streamlined bilateral swimmers under directional fluid drag.
+
+---
+
+## 11. Engine v4.3 Decoupled Structural Mutation + Ohno Duplication (`rad = ON` Default, 2M Steps, Seeds `101` & `202`)
+
+**Changes tested:** Made Hox segment duplication (`sw_radial_seg = true`) default, decoupled ~1.8× faster structural mutations (`add 1.50μ`, `dup 0.65μ`, `del 1.05μ`, `flip 0.95μ`) while holding neural `p_syn` at the Eigen optimum (~1/birth), and added Ohno duplication–divergence (50% of new `CELL_GUT` cells copy an existing parent enzyme).  
+**Resumable v2 Snapshots Saved at `t = 2,000,000`:**
+- `snapshots/bench2m_v43_s101_t2000k.emb`
+- `snapshots/bench2m_v43_s202_t2000k.emb`
+
+### Results Summary
+| Metric (`0k → 2,000k`) | `s101` (v4.3) | `s202` (v4.3) |
+|---|---:|---:|
+| Peak / Final `EYE%` | **`49%`** (`2G1M1E: 30%`, `1G1M2E1J: 15%`) | **`42%`** (`1600k`: `1G1M2E1J: 26%`, `2G1M1E: 13%`) → `1%` |
+| Peak / Final `BRN%` (`H`) | `11%` (`1200k`) → `1%` (`H = 2.0`) | **`23%`** (`400k`: `2G1M2B: 10%`, `1G1M1J1B: 9%`; `11%` at `1800k`) → `3%` |
+| Peak / Final `AH2%` (`2H+`) | `21%` (`1200k`: `3G1M1J(3H): 10%`) → `2%` | `11%` (`2000k`: `1G2M1J(2H): 9%`) |
+| Reef `Mat%` / Dense `Rf%` | `4–30%` / `0–2%` | `5–11%` / `0–1%` |
+| Reflex vs. CPG (`myo_w` / `CPG%`) | `1.00` / **`0%`** (all 10 snaps) | `0.98–1.00` / **`0%`** (all 10 snaps) |
+| Worst Crash Trough (`minN_trough`) | **`225`** (zero crashes!) | **`254`** (zero crashes!) |
+| Time-Shift Adjacent (`dir / coex / rev`) | `2 / 0 / 2` | `2 / 2 / 0` |
+| Knockouts at `t = 2M` (`REC` / `EYE`) | `+0.066` / `+0.053` (`n = 31`) | **`+0.317`** / `+0.029` (`n = 1`) |
+| Exact Energy Ledger `rel\|dE\|` | `9.89 × 10⁻¹⁰` | `2.38 × 10⁻¹⁰` |
+
+### Key Conclusions (Motivating the v5 `2×2×2` Factorial)
+1. **Zero ecological crashes on 2/2 seeds (`minN = 225, 254`),** and rapid repeated radiations of stereo `EYE` (`42–49%`), `BRN` (`11–23%`), and `2H/3H` predators (`11–21%`).
+2. **Three remaining structural ceilings revealed cleanly:**
+   - **Clonal interference:** `EYE`, `BRN`, and `2H` repeatedly evolved in *separate* clonal waves and turned over before ever combining into a single lineage (motivating **Module A: Kin-Matched Recombination**).
+   - **Zero CPG graduation (`CPG = 0%`, `myo_w = 0.98–1.00`):** The free global myogenic reflex leaves zero selection pressure to recruit `CELL_BRAIN` for neural swimming rhythms (motivating **Module B: Capped/Costly Local Proprioceptive Stretch-Reflex**).
+   - **Too-sparse reefs (`Rf = 0–2%`):** `erode_p = 40` kept dense reefs near zero, limiting spatial niche segregation (motivating **Module C: 3 Smooth Ocean Biomes + Mid-Density Reef Sweet-Spot**).
