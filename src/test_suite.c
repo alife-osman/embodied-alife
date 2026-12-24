@@ -753,12 +753,46 @@ static int test10_v6_pure_rft_and_jaw_cost(void) {
         world_destroy(wj);
     }
 
+    // 10f: Slip-limited asymmetric cilia steering (no helicopter spin at max rudder, zero spin when u6=0!)
+    double cil_idle_rot = 0.0, cil_max_revs = 0.0, cil_max_net = 0.0;
+    for (int mode = 0; mode < 2; mode++) {
+        WorldConfig cs = world_default_config(ECO_E1, 10030u);
+        cs.inflow_rho = 0; cs.sw_v5_flags = V6_PURE_RFT;
+        World *ws = world_create(&cs);
+        memset(ws->chem, 0, sizeof(ws->chem));
+        Genome gs = genome_founder_protocell(NULL);
+        gs.n_nodes = 2; gs.theta_rep = 9999.0f;
+        gs.nodes[1] = (BlueprintNode){ 0, CELL_CILIA, 0, 0, 1, 3.14159f, 8.5f };
+        memset(gs.w_out, 0, sizeof(gs.w_out)); memset(gs.b_out, 0, sizeof(gs.b_out));
+        gs.b_out[6] = (mode == 0) ? 0.0f : 3.0f;
+        gs.b_out[7] = 3.0f; // MAX steering!
+        int sl = world_spawn_org(ws, &gs, 320.0f, 320.0f, 0.0f, 500.0, 0, 0, 0, true);
+        float x0 = ws->cells[ws->orgs[sl].cell_ids[0]].x, y0 = ws->cells[ws->orgs[sl].cell_ids[0]].y;
+        float hp = ws->orgs[sl].heading;
+        double rot = 0.0;
+        for (int t = 0; t < 800; t++) {
+            world_step(ws);
+            float dh = ws->orgs[sl].heading - hp;
+            while (dh >  3.14159265f) dh -= 6.2831853f;
+            while (dh < -3.14159265f) dh += 6.2831853f;
+            rot += fabs(dh); hp = ws->orgs[sl].heading;
+        }
+        float dx = ws->cells[ws->orgs[sl].cell_ids[0]].x - x0;
+        float dy = ws->cells[ws->orgs[sl].cell_ids[0]].y - y0;
+        if (dx > 320.0f) dx -= 640.0f; if (dx < -320.0f) dx += 640.0f;
+        if (dy > 320.0f) dy -= 640.0f; if (dy < -320.0f) dy += 640.0f;
+        if (mode == 0) cil_idle_rot = rot;
+        else { cil_max_revs = rot / (2.0 * 3.14159265); cil_max_net = hypot(dx, dy); }
+        world_destroy(ws);
+    }
+
     int pass = (d_still < 1e-4 && d_1h < 2.0 &&
                 d_cil1 > 35.0 && d_cil1 < 85.0 && fabs(d_cil1 - d_cil1_half) / d_cil1_half < 0.02 &&
                 d_cil4 < 80.0 && d_2h_a > d_cil1 * 2.5 && dt2_err < 0.05 &&
-                (e_closed - e_open) > 4.0 && max_err < 1e-8);
-    printf("  u=0:%.1e | 1H_scal=%.2f | 1G1C=%.1f(4C=%.1f) | 2H_RFT=%.1f vs %.1f (dt/2=%.2f%%) | jaw_dE=%.2f | |dE|=%.1e | %s\n",
-           d_still, d_1h, d_cil1, d_cil4, d_2h_a, d_2h_b, 100.0 * dt2_err,
+                (e_closed - e_open) > 4.0 && max_err < 1e-8 &&
+                cil_idle_rot < 1e-4 && cil_max_revs > 0.05 && cil_max_revs < 0.50 && cil_max_net > 35.0);
+    printf("  u=0:%.1e | 1H_scal=%.2f | 1G1C=%.1f(4C=%.1f str=%.2frev/%.0fpx) | 2H_RFT=%.1f vs %.1f (dt/2=%.2f%%) | jaw_dE=%.2f | |dE|=%.1e | %s\n",
+           d_still, d_1h, d_cil1, d_cil4, cil_max_revs, cil_max_net, d_2h_a, d_2h_b, 100.0 * dt2_err,
            e_closed - e_open, max_err, pass ? "PASS" : "FAIL");
     return pass;
 }

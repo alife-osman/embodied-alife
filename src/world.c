@@ -2408,6 +2408,7 @@ static void step_physics_and_predation(World *w) {
 
                     if (cb->type == CELL_CILIA) {
                         // Slip-limited squirmer force pushing cb toward parent ca (+tx_c = ca - cb)
+                        // plus slip-limited asymmetric ciliary steering (strictly gated by u_cil -> zero idle spin!)
                         float txc = -tx, tyc = -ty;
                         float nxc = -tyc, nyc = txc;
                         float ux, uy;
@@ -2415,7 +2416,9 @@ static void step_physics_and_predation(World *w) {
                         float v_par = (cb->vx - ux) * txc + (cb->vy - uy) * tyc;
                         float u_cil = fabsf(o->out[6]);
                         float f_cil = 0.22f * clampf(0.65f - v_par, 0.0f, 0.65f) * u_cil;
-                        float f_str = 0.06f * o->out[7];
+                        float v_turn = (ca->vx - cb->vx) * nxc + (ca->vy - cb->vy) * nyc;
+                        float v_turn_tgt = 0.14f * o->out[7] * u_cil;
+                        float f_str = 0.045f * clampf(v_turn_tgt - v_turn, -0.14f, 0.14f) * u_cil;
                         cb->fx += f_cil * txc - f_str * nxc;
                         cb->fy += f_cil * tyc - f_str * nyc;
                         ca->fx += f_str * nxc;
