@@ -48,8 +48,8 @@
   }
   canvas#worldCanvas {
     display: block;
-    width: min(88vh, calc(100vw - 405px));
-    height: min(88vh, calc(100vw - 405px));
+    width: min(88vh, calc(100vw - 685px));
+    height: min(88vh, calc(100vw - 685px));
     cursor: crosshair;
     touch-action: none;
     user-select: none;
@@ -114,15 +114,27 @@
     color: var(--muted);
     text-align: center;
   }
-  aside {
-    width: 380px;
+  aside.panel {
+    width: 320px;
+    flex: 0 0 auto;
     background: var(--panel);
-    border-left: 1px solid var(--border);
-    padding: 12px 14px;
+    padding: 10px 12px;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 9px;
+  }
+  aside#leftPanel {
+    width: 310px;
+    border-right: 1px solid var(--border);
+  }
+  aside#rightPanel {
+    width: 345px;
+    border-left: 1px solid var(--border);
+  }
+  aside.panel > .section:first-child {
+    border-top: none;
+    padding-top: 0;
   }
   h1 { margin: 0; font-size: 15px; color: #fff; display: flex; align-items: center; justify-content: space-between; }
   .live-dot { font-size: 10px; color: var(--accent); background: rgba(56,217,169,0.14); border: 1px solid rgba(56,217,169,0.4); border-radius: 10px; padding: 1px 7px; }
@@ -240,15 +252,174 @@
   .sp-meta { margin-top: 3px; font-size: 9.4px; color: var(--muted); display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
   .sp-meta b { color: var(--text); font-weight: 600; }
   .legend { display: flex; justify-content: space-between; font-size: 9.8px; color: var(--muted); flex-wrap: wrap; gap: 4px; }
+  @media (max-width: 1180px) {
+    aside#leftPanel { width: 265px; }
+    aside#rightPanel { width: 285px; }
+    canvas#worldCanvas { width: min(86vh, calc(100vw - 575px)); height: min(86vh, calc(100vw - 575px)); }
+  }
   @media (max-width: 880px) {
     body { flex-direction: column; height: auto; min-height: 100dvh; overflow-y: auto; }
-    #stage { flex: none; padding: 8px; width: 100%; }
+    #stage { order: -1; flex: none; padding: 8px; width: 100%; }
     canvas#worldCanvas { width: min(calc(100vw - 18px), 62dvh); height: min(calc(100vw - 18px), 62dvh); }
-    aside { width: 100%; border-left: none; border-top: 1px solid var(--border); overflow-y: visible; padding-bottom: 28px; }
+    aside#leftPanel, aside#rightPanel { width: 100%; border-left: none; border-right: none; border-top: 1px solid var(--border); overflow-y: visible; padding-bottom: 18px; }
+    aside#rightPanel { order: 0; }
+    aside#leftPanel { order: 1; padding-bottom: 28px; }
   }
 </style>
 </head>
 <body>
+<aside id="leftPanel" class="panel">
+  <div>
+    <h1><span>Embodied ALife</span><span class="live-dot">NATIVE C -O3</span></h1>
+    <div class="sub">
+      Real-time browser viewer streamed from your local native C engine (up to ~4,000–6,000 steps/sec).
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="sec-title">Playback &amp; Display</div>
+    <div class="btn-row">
+      <button id="btnPlay" class="ctrl primary">Pause</button>
+      <button id="btnReset" class="ctrl">Reset</button>
+      <button id="btnFollow" class="ctrl">Follow: OFF</button>
+    </div>
+    <div class="btn-row">
+      <button class="ctrl spd-btn active" data-spf="2">2×</button>
+      <button class="ctrl spd-btn" data-spf="10">10×</button>
+      <button class="ctrl spd-btn" data-spf="50">50×</button>
+      <button class="ctrl spd-btn" data-spf="150">150×</button>
+      <button class="ctrl spd-btn" data-spf="350">350×</button>
+    </div>
+    <div class="slider-row">
+      <label>Steps / Frame (Native C)</label><span class="val" id="vSpf">2</span>
+      <input type="range" id="slSpf" min="1" max="500" step="1" value="2" />
+    </div>
+    <div class="slider-row">
+      <label>Nutrient Clouds Opacity</label><span class="val" id="vChemOp">30%</span>
+      <input type="range" id="slChemOp" min="0" max="100" step="5" value="30" />
+    </div>
+    <div class="slider-row">
+      <label>Coral Reefs Opacity</label><span class="val" id="vReefOp">85%</span>
+      <input type="range" id="slReefOp" min="0" max="100" step="5" value="85" />
+    </div>
+    <div class="switch-grid">
+      <label class="sw-item"><span>Vision Rays</span><input type="checkbox" id="swRays" checked /></label>
+      <label class="sw-item"><span>Enzyme Colors</span><input type="checkbox" id="swGutCol" checked /></label>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="sec-title">Canvas Tools &amp; Shocks</div>
+    <div class="btn-row">
+      <button class="ctrl tool-btn active" data-tool="inspect">Inspect</button>
+      <button class="ctrl tool-btn" data-tool="grazer">+ Grazer</button>
+      <button class="ctrl tool-btn" data-tool="pred">+ Predator</button>
+      <button class="ctrl tool-btn" data-tool="feed">Feed</button>
+      <button class="ctrl tool-btn" data-tool="pan">Pan</button>
+    </div>
+    <div class="btn-row">
+      <button class="ctrl shock-btn" data-shock="1" title="Trigger Super-Storm (2.5x reversed Gyre currents)">⚡ Storm</button>
+      <button class="ctrl shock-btn" data-shock="2" title="Trigger Chemical Upwelling (shift inflow to C1/C2)">🌋 Upwell</button>
+      <button class="ctrl shock-btn" data-shock="3" title="Trigger Reef Bleaching & Relocation">🪸 Bleach</button>
+      <button class="ctrl shock-btn" data-shock="0" title="Clear active shock">Calm</button>
+    </div>
+    <div class="legend">
+      <span style="color:#2de39a">● Gut</span>
+      <span style="color:#4dd0e1">● Muscle</span>
+      <span style="color:#ffffff">● Eye</span>
+      <span style="color:#ff5c7c">● Jaw</span>
+      <span style="color:#ffd166">● Armor</span>
+      <span style="color:#b97cff">● Brain</span>
+      <span style="color:#7ee8fa">● Fin</span>
+      <span style="color:#e84dff">● Toxin</span>
+      <span style="color:#5fffe0">● Cilia</span>
+    </div>
+    <div class="legend" style="margin-top:1px;font-size:9px;opacity:0.9">
+      <span style="color:var(--muted)">Gut C:</span>
+      <span style="color:#2de39a">●0</span>
+      <span style="color:#b7f23a">●1</span>
+      <span style="color:#ff9f2e">●2</span>
+      <span style="color:#ff6b6b">●3</span>
+      <span style="color:#f056c7">●4</span>
+      <span style="color:#4d88ff">●5</span>
+      <span style="color:#e63956">●6</span>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="sec-title">World Setup &amp; Snapshots</div>
+    <select id="ecoSelect" class="ctrl">
+      <option value="E2" selected>E2 — Depletable + Cross-Feeding + Predation</option>
+      <option value="E1">E1 — Depletable + Cross-Feeding (Grazers Only)</option>
+      <option value="E0m">E0m — Clamped Moving Patches (Abiotic Control)</option>
+      <option value="E0">E0 — Clamped Static Fields</option>
+    </select>
+    <select id="founderSelect" class="ctrl">
+      <option value="primordial" selected>Founders: Primordial 1-Cell (De Novo)</option>
+      <option value="seeded">Founders: Seeded Swimmers + Predators</option>
+    </select>
+    <select id="scaleSelect" class="ctrl">
+      <option value="2" selected>World: 2× Large (1280² · max 1440 · μ=0.02)</option>
+      <option value="1">World: 1× Standard (640² · max 360 · μ=0.06)</option>
+    </select>
+    <select id="inflowSelect" class="ctrl">
+      <option value="2" selected>Food: Many Faint Wisps (64 Puffs · Zero Dogpiles)</option>
+      <option value="0">Food: Archipelago Islands (Boom–Drought Oases)</option>
+      <option value="1">Food: Open Ocean (Uniform Dispersed Rain)</option>
+    </select>
+    <div class="btn-row" style="align-items:center">
+      <span style="font-size:10.5px;color:var(--muted);flex:0 0 auto">Seed</span>
+      <input id="seedInput" type="text" placeholder="random" class="ctrl" style="flex:1;min-width:0;padding:4px 6px;font-size:10.5px;font-family:monospace" title="Enter an integer seed to replay an exact run, or leave blank for random">
+      <button id="btnReplaySeed" class="ctrl" style="flex:0 0 auto;padding:5px 8px" title="Reset using the seed shown in the box">Replay</button>
+    </div>
+    <div class="btn-row" style="align-items:center">
+      <button id="btnSaveSnap" class="ctrl" style="flex:0 0 auto;padding:5px 8px">Save</button>
+      <select id="snapSelect" class="ctrl" style="flex:1;min-width:0;padding:4px 6px;font-size:10.5px">
+        <option value="">(no snapshots)</option>
+      </select>
+      <button id="btnLoadSnap" class="ctrl" style="flex:0 0 auto;padding:5px 8px">Load</button>
+      <input type="file" id="wasmFileInput" accept=".emb" style="display:none" />
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="sec-title">Engine Switches &amp; Mutation Parameters</div>
+    <div class="switch-grid">
+      <label class="sw-item"><span>A2 Expand</span><input type="checkbox" id="swA2" checked /></label>
+      <label class="sw-item"><span>B1 Predation</span><input type="checkbox" id="swB1" checked /></label>
+      <label class="sw-item"><span>B2 Depletable</span><input type="checkbox" id="swB2" checked /></label>
+      <label class="sw-item"><span>B3 CrossFeed</span><input type="checkbox" id="swB3" checked /></label>
+      <label class="sw-item"><span>Orbit Islands</span><input type="checkbox" id="swOrbit" checked /></label>
+      <label class="sw-item"><span>Radial / Seg</span><input type="checkbox" id="swRadial" checked /></label>
+      <label class="sw-item"><span>Gated Eyes</span><input type="checkbox" id="swGated" checked /></label>
+      <label class="sw-item"><span>Coral Reefs</span><input type="checkbox" id="swNiche" checked /></label>
+      <label class="sw-item"><span>Recomb</span><input type="checkbox" id="swRecomb" checked /></label>
+      <label class="sw-item"><span>Stretch CPG</span><input type="checkbox" id="swStretch" /></label>
+      <label class="sw-item"><span>Biomes</span><input type="checkbox" id="swBiomes" checked /></label>
+      <label class="sw-item"><span>Toxins</span><input type="checkbox" id="swToxin" checked /></label>
+      <label class="sw-item"><span>Shocks</span><input type="checkbox" id="swShocks" checked /></label>
+      <label class="sw-item"><span>Pure RFT (v6)</span><input type="checkbox" id="swPureRft" checked /></label>
+      <label class="sw-item"><span>X1 Exploit</span><input type="checkbox" id="swX1" /></label>
+    </div>
+    <div class="slider-row">
+      <label>Physiology Allocation α</label><span class="val" id="vAlpha">1.40</span>
+      <input type="range" id="slAlpha" min="0.00" max="2.50" step="0.10" value="1.40" />
+    </div>
+    <div class="slider-row">
+      <label>C1 Mutation Rate μ</label><span class="val" id="vMu">0.020</span>
+      <input type="range" id="slMu" min="0.000" max="0.200" step="0.005" value="0.020" />
+    </div>
+    <div class="slider-row">
+      <label>A3 Pleiotropy ε</label><span class="val" id="vA3">0.00</span>
+      <input type="range" id="slA3" min="0.00" max="1.00" step="0.05" value="0.00" />
+    </div>
+    <div class="slider-row">
+      <label>C1 Horizontal Mixing h</label><span class="val" id="vHmix">0.00</span>
+      <input type="range" id="slHmix" min="0.00" max="0.80" step="0.05" value="0.00" />
+    </div>
+  </div>
+</aside>
+
 <main id="stage">
   <div id="canvasWrap">
     <canvas id="worldCanvas" width="800" height="800"></canvas>
@@ -273,148 +444,32 @@
   <div id="hint">Native -O3 C Engine Streaming · Use Turbo 100×–400× to evolve 50k steps in seconds, then drop to 2× to watch!</div>
 </main>
 
-<aside>
-  <div>
-    <h1><span>Embodied ALife</span><span class="live-dot">NATIVE C -O3</span></h1>
-    <div class="sub">
-      Real-time browser viewer streamed from your local native C engine (up to ~4,000–6,000 steps/sec).
+<aside id="rightPanel" class="panel">
+  <div class="section">
+    <div class="sec-head">
+      <div class="sec-title">Dominant Species Gallery</div>
+      <span style="font-size:9.5px;color:var(--muted)">click to inspect</span>
     </div>
+    <div id="speciesGrid" class="species-grid"></div>
   </div>
 
   <div class="section">
-    <div class="sec-title">Ecology &amp; Speed Control</div>
-    <select id="ecoSelect" class="ctrl">
-      <option value="E2" selected>E2 — Depletable + Cross-Feeding + Predation</option>
-      <option value="E1">E1 — Depletable + Cross-Feeding (Grazers Only)</option>
-      <option value="E0m">E0m — Clamped Moving Patches (Abiotic Control)</option>
-      <option value="E0">E0 — Clamped Static Fields</option>
-    </select>
-    <select id="founderSelect" class="ctrl">
-      <option value="primordial" selected>Founders: Primordial 1-Cell (De Novo)</option>
-      <option value="seeded">Founders: Seeded Swimmers + Predators</option>
-    </select>
-    <select id="scaleSelect" class="ctrl">
-      <option value="2" selected>World: 2× Large (1280² · max 1440 · μ=0.02)</option>
-      <option value="1">World: 1× Standard (640² · max 360 · μ=0.06)</option>
-    </select>
-    <select id="inflowSelect" class="ctrl">
-      <option value="2" selected>Food: Many Faint Wisps (64 Puffs · Zero Dogpiles)</option>
-      <option value="0">Food: Archipelago Islands (Boom–Drought Oases)</option>
-      <option value="1">Food: Open Ocean (Uniform Dispersed Rain)</option>
-    </select>
-    <div class="btn-row">
-      <button id="btnPlay" class="ctrl primary">Pause</button>
-      <button id="btnReset" class="ctrl">Reset</button>
-      <button id="btnFollow" class="ctrl">Follow: OFF</button>
+    <div class="sec-head">
+      <div class="sec-title">Evolutionary Diversity &amp; LV Cycles</div>
+      <div class="pill-group">
+        <button class="pill-btn active" id="btnSparkAct">Act</button>
+        <button class="pill-btn" id="btnSparkLV">LV</button>
+        <button class="pill-btn" id="btnSparkPhase">Phase</button>
+        <button class="pill-btn" id="btnSparkClades">Clades</button>
+      </div>
     </div>
-    <div class="btn-row" style="align-items:center">
-      <span style="font-size:10.5px;color:var(--muted);flex:0 0 auto">Seed</span>
-      <input id="seedInput" type="text" placeholder="random" class="ctrl" style="flex:1;min-width:0;padding:4px 6px;font-size:10.5px;font-family:monospace" title="Enter an integer seed to replay an exact run, or leave blank for random">
-      <button id="btnReplaySeed" class="ctrl" style="flex:0 0 auto;padding:5px 8px" title="Reset using the seed shown in the box">Replay</button>
-    </div>
-    <div class="btn-row" style="align-items:center">
-      <button id="btnSaveSnap" class="ctrl" style="flex:0 0 auto;padding:5px 8px">Save</button>
-      <select id="snapSelect" class="ctrl" style="flex:1;min-width:0;padding:4px 6px;font-size:10.5px">
-        <option value="">(no snapshots)</option>
-      </select>
-      <button id="btnLoadSnap" class="ctrl" style="flex:0 0 auto;padding:5px 8px">Load</button>
-      <input type="file" id="wasmFileInput" accept=".emb" style="display:none" />
-    </div>
-    <div class="btn-row">
-      <button class="ctrl spd-btn active" data-spf="2">2×</button>
-      <button class="ctrl spd-btn" data-spf="10">10×</button>
-      <button class="ctrl spd-btn" data-spf="50">50×</button>
-      <button class="ctrl spd-btn" data-spf="150">150×</button>
-      <button class="ctrl spd-btn" data-spf="350">350×</button>
-    </div>
-    <div class="slider-row">
-      <label>Steps / Frame (Native C)</label><span class="val" id="vSpf">2</span>
-      <input type="range" id="slSpf" min="1" max="500" step="1" value="2" />
-    </div>
-    <div class="slider-row">
-      <label>Nutrient Clouds Opacity</label><span class="val" id="vChemOp">30%</span>
-      <input type="range" id="slChemOp" min="0" max="100" step="5" value="30" />
-    </div>
-    <div class="slider-row">
-      <label>Coral Reefs Opacity</label><span class="val" id="vReefOp">85%</span>
-      <input type="range" id="slReefOp" min="0" max="100" step="5" value="85" />
-    </div>
-  </div>
-
-  <div class="section">
-    <div class="sec-title">Live C Engine Factor Switches</div>
-    <div class="switch-grid">
-      <label class="sw-item"><span>A2 Expand</span><input type="checkbox" id="swA2" checked /></label>
-      <label class="sw-item"><span>B1 Predation</span><input type="checkbox" id="swB1" checked /></label>
-      <label class="sw-item"><span>B2 Depletable</span><input type="checkbox" id="swB2" checked /></label>
-      <label class="sw-item"><span>B3 CrossFeed</span><input type="checkbox" id="swB3" checked /></label>
-      <label class="sw-item"><span>Orbit Islands</span><input type="checkbox" id="swOrbit" checked /></label>
-      <label class="sw-item"><span>Radial / Seg</span><input type="checkbox" id="swRadial" checked /></label>
-      <label class="sw-item"><span>Gated Eyes</span><input type="checkbox" id="swGated" checked /></label>
-      <label class="sw-item"><span>Coral Reefs</span><input type="checkbox" id="swNiche" checked /></label>
-      <label class="sw-item"><span>Recomb</span><input type="checkbox" id="swRecomb" checked /></label>
-      <label class="sw-item"><span>Stretch CPG</span><input type="checkbox" id="swStretch" /></label>
-      <label class="sw-item"><span>Biomes</span><input type="checkbox" id="swBiomes" checked /></label>
-      <label class="sw-item"><span>Toxins</span><input type="checkbox" id="swToxin" checked /></label>
-      <label class="sw-item"><span>Shocks</span><input type="checkbox" id="swShocks" checked /></label>
-      <label class="sw-item"><span>Pure RFT (v6)</span><input type="checkbox" id="swPureRft" checked /></label>
-      <label class="sw-item"><span>X1 Exploit</span><input type="checkbox" id="swX1" /></label>
-      <label class="sw-item"><span>Vision Rays</span><input type="checkbox" id="swRays" checked /></label>
-      <label class="sw-item"><span>Enzyme Colors</span><input type="checkbox" id="swGutCol" checked /></label>
-    </div>
-    <div class="slider-row">
-      <label>Physiology Allocation α</label><span class="val" id="vAlpha">1.40</span>
-      <input type="range" id="slAlpha" min="0.00" max="2.50" step="0.10" value="1.40" />
-    </div>
-    <div class="slider-row">
-      <label>C1 Mutation Rate μ</label><span class="val" id="vMu">0.020</span>
-      <input type="range" id="slMu" min="0.000" max="0.200" step="0.005" value="0.020" />
-    </div>
-    <div class="slider-row">
-      <label>A3 Pleiotropy ε</label><span class="val" id="vA3">0.00</span>
-      <input type="range" id="slA3" min="0.00" max="1.00" step="0.05" value="0.00" />
-    </div>
-    <div class="slider-row">
-      <label>C1 Horizontal Mixing h</label><span class="val" id="vHmix">0.00</span>
-      <input type="range" id="slHmix" min="0.00" max="0.80" step="0.05" value="0.00" />
-    </div>
-  </div>
-
-  <div class="section">
-    <div class="sec-title">Canvas Tools</div>
-    <div class="btn-row">
-      <button class="ctrl tool-btn active" data-tool="inspect">Inspect</button>
-      <button class="ctrl tool-btn" data-tool="grazer">+ Grazer</button>
-      <button class="ctrl tool-btn" data-tool="pred">+ Predator</button>
-      <button class="ctrl tool-btn" data-tool="feed">Feed</button>
-      <button class="ctrl tool-btn" data-tool="pan">Pan</button>
-    </div>
-    <div class="btn-row" style="margin-top:4px">
-      <button class="ctrl shock-btn" data-shock="1" title="Trigger Super-Storm (2.5x reversed Gyre currents)">⚡ Storm</button>
-      <button class="ctrl shock-btn" data-shock="2" title="Trigger Chemical Upwelling (shift inflow to C1/C2)">🌋 Upwell</button>
-      <button class="ctrl shock-btn" data-shock="3" title="Trigger Reef Bleaching & Relocation">🪸 Bleach</button>
-      <button class="ctrl shock-btn" data-shock="0" title="Clear active shock">Calm</button>
-    </div>
-    <div class="legend">
-      <span style="color:#2de39a">● Gut</span>
-      <span style="color:#4dd0e1">● Muscle</span>
-      <span style="color:#ffffff">● Eye</span>
-      <span style="color:#ff5c7c">● Jaw</span>
-      <span style="color:#ffd166">● Armor</span>
-      <span style="color:#b97cff">● Brain</span>
-      <span style="color:#7ee8fa">● Fin</span>
-      <span style="color:#e84dff">● Toxin</span>
-      <span style="color:#5fffe0">● Cilia</span>
-    </div>
-    <div class="legend" style="margin-top:2px;font-size:9px;opacity:0.9">
-      <span style="color:var(--muted)">Gut C:</span>
-      <span style="color:#2de39a">●0</span>
-      <span style="color:#b7f23a">●1</span>
-      <span style="color:#ff9f2e">●2</span>
-      <span style="color:#ff6b6b">●3</span>
-      <span style="color:#f056c7">●4</span>
-      <span style="color:#4d88ff">●5</span>
-      <span style="color:#e63956">●6</span>
+    <canvas id="sparkCanvas" class="mini" width="350" height="96"></canvas>
+    <div class="legend" id="sparkLegend">
+      <span style="color:#38d9a9">● Alive</span>
+      <span style="color:#4dd0e1">● Swim%</span>
+      <span style="color:#ffab40">● Body</span>
+      <span style="color:#b97cff">● Met</span>
+      <span style="color:#ff5c7c">● Pred%</span>
     </div>
   </div>
 
@@ -436,38 +491,10 @@
   </div>
 
   <div class="section">
-    <div class="sec-head">
-      <div class="sec-title">Dominant Species Gallery</div>
-      <span style="font-size:9.5px;color:var(--muted)">click to inspect</span>
-    </div>
-    <div id="speciesGrid" class="species-grid"></div>
-  </div>
-
-  <div class="section">
     <div class="sec-title">Live CTRNN Brain &amp; Organism Inspector</div>
     <canvas id="brainCanvas" class="mini" width="350" height="126"></canvas>
     <div class="card" id="orgCard">
       Click any creature to inspect its live C-engine CTRNN brain, enzymes, lineage, and energy budget.
-    </div>
-  </div>
-
-  <div class="section">
-    <div class="sec-head">
-      <div class="sec-title">Evolutionary Diversity &amp; LV Cycles</div>
-      <div class="pill-group">
-        <button class="pill-btn active" id="btnSparkAct">Act</button>
-        <button class="pill-btn" id="btnSparkLV">LV</button>
-        <button class="pill-btn" id="btnSparkPhase">Phase</button>
-        <button class="pill-btn" id="btnSparkClades">Clades</button>
-      </div>
-    </div>
-    <canvas id="sparkCanvas" class="mini" width="350" height="96"></canvas>
-    <div class="legend" id="sparkLegend">
-      <span style="color:#38d9a9">● Alive</span>
-      <span style="color:#4dd0e1">● Swim%</span>
-      <span style="color:#ffab40">● Body</span>
-      <span style="color:#b97cff">● Met</span>
-      <span style="color:#ff5c7c">● Pred%</span>
     </div>
   </div>
 </aside>
