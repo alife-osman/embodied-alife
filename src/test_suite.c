@@ -433,6 +433,226 @@ static int test7_v5_modules(void) {
     return pass;
 }
 
+// =========================================================================
+// TEST 8: Creature-Emitted Toxins, Aposematic Contact Venom & Anti-Exploit
+// =========================================================================
+static int test8_toxins_and_venom(void) {
+    printf("\n[TEST 8] Creature-Emitted Toxins, Contact Venom, Kin Immunity & Anti-Splint\n");
+    // 8a: Plume emission (out[5] > 0.5) + fast decay -> Heat H + kin immunity vs foreign damage + sens[0]
+    WorldConfig cfg = world_default_config(ECO_E2, 8008u);
+    cfg.inflow_rho = 0;
+    cfg.sw_v5_flags = V5_TOXIN;
+    World *w = world_create(&cfg);
+    memset(w->chem, 0, sizeof(w->chem));
+    w->ledger.initial_energy = 0.0;
+
+    Genome em = {0};
+    em.n_nodes = 2;
+    em.nodes[0] = (BlueprintNode){ -1, CELL_GUT,   0, 0, 1, 0.0f, 9.0f };
+    em.nodes[1] = (BlueprintNode){  0, CELL_TOXIN, 0, 0x0Fu, 6, 3.14159f, 9.0f };
+    em.n_hidden = 1; em.tau[0] = 1.0f; em.b_out[5] = 3.0f; em.surface_tag = 0x0Fu; em.theta_rep = 9999.0f;
+
+    Genome kin = {0}, foreign = {0};
+    kin.n_nodes = 1;     kin.nodes[0]     = (BlueprintNode){ -1, CELL_GUT, 0, 0, 1, 0.0f, 9.0f };
+    kin.n_hidden = 1;    kin.tau[0] = 1.0f;     kin.surface_tag = 0x0Eu;     kin.theta_rep = 9999.0f; // Hamming 1 -> immune!
+    foreign.n_nodes = 1; foreign.nodes[0] = (BlueprintNode){ -1, CELL_GUT, 0, 0, 1, 0.0f, 9.0f };
+    foreign.n_hidden = 1; foreign.tau[0] = 1.0f; foreign.surface_tag = 0xF0u; foreign.theta_rep = 9999.0f; // Hamming 8 -> damaged!
+
+    int se = world_spawn_org(w, &em,      320.0f, 320.0f, 0.0f, 200.0, 0, 0, 0, true);
+    int sk = world_spawn_org(w, &kin,     314.0f, 320.0f, 0.0f, 100.0, 0, 0, 0, true);
+    int sf = world_spawn_org(w, &foreign, 314.0f, 320.0f, 0.0f, 100.0, 0, 0, 0, true);
+    (void)se;
+    double ek0 = w->orgs[sk].E, ef0 = w->orgs[sf].E;
+    double peak_tox_e = 0.0;
+    float max_sens0_f = 0.0f, max_sens0_k = 0.0f;
+    for (int t = 0; t < 40; t++) {
+        world_step(w);
+        double te = world_energy_toxin(w);
+        if (te > peak_tox_e) peak_tox_e = te;
+        if (w->orgs[sf].sens[0] > max_sens0_f) max_sens0_f = w->orgs[sf].sens[0];
+        if (w->orgs[sk].sens[0] > max_sens0_k) max_sens0_k = w->orgs[sk].sens[0];
+    }
+    double loss_kin = ek0 - w->orgs[sk].E;
+    double loss_for = ef0 - w->orgs[sf].E;
+    // Stop emission and verify fast decay back toward 0 -> Heat H with exact conservation!
+    w->orgs[se].g.b_out[5] = -3.0f;
+    for (int t = 0; t < 160; t++) world_step(w);
+    double end_tox_e = world_energy_toxin(w);
+    double err_plume = world_ledger_error(w);
+    world_destroy(w);
+
+    // 8b: Contact venom on predation bite (foreign predator takes extra venom burn & pain!)
+    double pred_loss[2] = {0.0, 0.0};
+    float pred_pain[2] = {0.0f, 0.0f};
+    double err_ven = 0.0;
+    for (int toxic = 0; toxic < 2; toxic++) {
+        WorldConfig cv = world_default_config(ECO_E2, 8018u);
+        cv.inflow_rho = 0; cv.sw_v5_flags = V5_TOXIN;
+        World *wv = world_create(&cv);
+        memset(wv->chem, 0, sizeof(wv->chem));
+        wv->ledger.initial_energy = 0.0;
+        Genome atk = {0}, vic = {0};
+        atk.n_nodes = 1; atk.nodes[0] = (BlueprintNode){ -1, CELL_JAW, 0, 0xF0u, 4, 0.0f, 9.0f };
+        atk.n_hidden = 1; atk.tau[0] = 1.0f; atk.b_out[3] = 3.0f; atk.surface_tag = 0x0Fu; atk.theta_rep = 9999.0f;
+        vic.n_nodes = toxic ? 2 : 1;
+        vic.nodes[0] = (BlueprintNode){ -1, CELL_GUT, 0, 0, 1, 0.0f, 9.0f };
+        if (toxic) vic.nodes[1] = (BlueprintNode){ 0, CELL_TOXIN, 0, 0xF0u, 7, 3.14159f, 9.0f };
+        vic.n_hidden = 1; vic.tau[0] = 1.0f; vic.surface_tag = 0xF0u; vic.theta_rep = 9999.0f;
+        int sa = world_spawn_org(wv, &atk, 320.0f, 320.0f, 0.0f, 120.0, 0, 0, 0, true);
+        int sv = world_spawn_org(wv, &vic, 326.5f, 320.0f, 0.0f, 100.0, 0, 0, 0, true);
+        (void)sv;
+        double ea0 = wv->orgs[sa].E;
+        for (int t = 0; t < 4; t++) {
+            world_step(wv);
+            if (wv->orgs[sa].pain_accum > pred_pain[toxic]) pred_pain[toxic] = wv->orgs[sa].pain_accum;
+        }
+        pred_loss[toxic] = ea0 - wv->orgs[sa].E;
+        double e = world_ledger_error(wv);
+        if (e > err_ven) err_ven = e;
+        world_destroy(wv);
+    }
+
+    // 8c: Anti-splint check: 2x CELL_TOXIN mirrored on muscle pivot must NOT boost 1H swimming!
+    double fwd_1h = 0.0, fwd_2t = 0.0;
+    for (int var = 0; var < 2; var++) {
+        WorldConfig ct = world_default_config(ECO_E1, 8099u);
+        ct.inflow_rho = 0; ct.sw_v5_flags = V5_TOXIN;
+        World *wt = world_create(&ct);
+        memset(wt->chem, 0, sizeof(wt->chem));
+        Genome g = genome_founder_protocell(NULL);
+        g.theta_rep = 9999.0f;
+        g.n_nodes = 3;
+        g.nodes[1] = (BlueprintNode){ 0, CELL_MUSCLE, 0, 0, 1, 3.14159f, 9.0f };
+        g.nodes[2] = (BlueprintNode){ 1, CELL_GUT,    0, 0, 1, 0.0f,     9.0f };
+        if (var == 1) {
+            g.n_nodes = 4;
+            g.nodes[3] = (BlueprintNode){ 1, CELL_TOXIN, 1, 0x0Fu, 4, 0.46f, 9.0f };
+        }
+        memset(g.w_out, 0, sizeof(g.w_out)); memset(g.b_out, 0, sizeof(g.b_out));
+        g.b_out[0] = 2.5f;
+        int sl = world_spawn_org(wt, &g, 320.0f, 320.0f, 0.0f, 500.0, 0, 0, 0, true);
+        float px = wt->cells[wt->orgs[sl].cell_ids[0]].x, py = wt->cells[wt->orgs[sl].cell_ids[0]].y;
+        double fsum = 0.0;
+        for (int t = 0; t < 500; t++) {
+            world_step(wt);
+            float cx = wt->cells[wt->orgs[sl].cell_ids[0]].x, cy = wt->cells[wt->orgs[sl].cell_ids[0]].y;
+            float dx = cx - px, dy = cy - py;
+            if (dx >  320.0f) dx -= 640.0f; if (dx < -320.0f) dx += 640.0f;
+            if (dy >  320.0f) dy -= 640.0f; if (dy < -320.0f) dy += 640.0f;
+            fsum += dx * cos(wt->orgs[sl].heading) + dy * sin(wt->orgs[sl].heading);
+            px = cx; py = cy;
+        }
+        if (var == 0) fwd_1h = fsum; else fwd_2t = fsum;
+        world_destroy(wt);
+    }
+
+    int pass = (peak_tox_e > 4.0 && end_tox_e < peak_tox_e * 0.15 &&
+                loss_for > loss_kin + 5.0 && max_sens0_f > 0.25f && max_sens0_k == 0.0f &&
+                pred_pain[1] > 1.5f && pred_loss[1] > pred_loss[0] + 5.0 &&
+                fwd_2t < fwd_1h * 1.15 && err_plume < 1e-8 && err_ven < 1e-8);
+    printf("  plume peak=%.0f->end=%.1f | dE kin=%.1f vs foreign=%.1f (s0=%.2f/%.2f) | venom pain=%.1f extra=%.1f | 1H=%.0f 2T=%.0f | |dE|=%.1e | %s\n",
+           peak_tox_e, end_tox_e, loss_kin, loss_for, max_sens0_k, max_sens0_f,
+           pred_pain[1], pred_loss[1] - pred_loss[0], fwd_1h, fwd_2t,
+           fmax(err_plume, err_ven), pass ? "PASS" : "FAIL");
+    return pass;
+}
+
+// =========================================================================
+// TEST 9: Selective Environmental Shocks (Storm / Upwelling / Bleaching + v4 Save/Load)
+// =========================================================================
+static int test9_environmental_shocks(void) {
+    printf("\n[TEST 9] Selective Environmental Shocks (Storm / Upwelling / Bleaching) & v4 Save/Load\n");
+    // 9a: Super-Storm reverses and amplifies Gyre current drift
+    float vx_calm = 0.0f, vx_storm = 0.0f;
+    for (int st = 0; st < 2; st++) {
+        WorldConfig cfg = world_default_config(ECO_E1, 9001u);
+        cfg.inflow_rho = 0;
+        cfg.sw_v5_flags = V5_BIOMES | V5_SHOCKS;
+        World *w = world_create(&cfg);
+        memset(w->chem, 0, sizeof(w->chem));
+        // Find a tile with strong Gyre current
+        float gx = 160.0f, gy = 160.0f, best_u = 0.0f;
+        for (int y = 0; y < 64; y++) {
+            for (int x = 0; x < 64; x++) {
+                float wx = (x + 0.5f) * 10.0f, wy = (y + 0.5f) * 10.0f, uvx = 0, uvy = 0;
+                world_biome_at(cfg.W, wx, wy, NULL, &uvx, &uvy);
+                if (fabsf(uvx) > best_u) { best_u = fabsf(uvx); gx = wx; gy = wy; }
+            }
+        }
+        if (st == 1) world_trigger_shock(w, SHOCK_STORM, 500);
+        Genome g = genome_founder_protocell(NULL);
+        g.theta_rep = 9999.0f;
+        int sl = world_spawn_org(w, &g, gx, gy, 0.0f, 200.0, 0, 0, 0, true);
+        float x0 = w->cells[w->orgs[sl].cell_ids[0]].x;
+        for (int t = 0; t < 40; t++) world_step(w);
+        float dx = w->cells[w->orgs[sl].cell_ids[0]].x - x0;
+        if (dx > 320.0f) dx -= 640.0f; if (dx < -320.0f) dx += 640.0f;
+        if (st == 0) vx_calm = dx; else vx_storm = dx;
+        world_destroy(w);
+    }
+
+    // 9b: Upwelling shifts inflow into C1/C2 + Bleaching erodes target quadrant coral -> exact ledger + v4 roundtrip!
+    WorldConfig cu = world_default_config(ECO_E2, 9009u);
+    cu.sw_inflow_mode = 2;
+    cu.sw_v5_flags = V5_RECOMB | V5_BIOMES | V5_TOXIN | V5_SHOCKS;
+    World *wu = world_create(&cu);
+    world_seed_ecosystem(wu, 24, 6);
+    world_trigger_shock(wu, SHOCK_UPWELLING, 400);
+    int target_c = wu->shock_param; // 1 or 2
+    int64_t c_before = 0;
+    int nt = wu->grid_n * wu->grid_n;
+    for (int i = 0; i < nt; i++) c_before += wu->chem[target_c][i];
+    for (int t = 0; t < 200; t++) world_step(wu);
+    int64_t c_after = 0;
+    for (int i = 0; i < nt; i++) c_after += wu->chem[target_c][i];
+
+    // Seed coral evenly across all 4 quadrants, then trigger SHOCK_BLEACH and verify bleached quadrant erodes faster!
+    int gn = wu->grid_n;
+    double old_mat_e = world_energy_matrix(wu);
+    for (int i = 0; i < nt; i++) wu->matrix[i] = 16;
+    wu->ledger.initial_energy += (world_energy_matrix(wu) - old_mat_e);
+    world_trigger_shock(wu, SHOCK_BLEACH, 600);
+    int bq = wu->shock_param & 3;
+    // Save mid-shock and test bit-exact v4 reload!
+    bool saved = world_save(wu, "/tmp/embodied_v4_shock.emb");
+    World *wu2 = saved ? world_load("/tmp/embodied_v4_shock.emb") : NULL;
+    for (int t = 0; t < 200; t++) {
+        world_step(wu);
+        if (wu2) world_step(wu2);
+    }
+    double mat_bleach = 0.0, mat_other = 0.0;
+    for (int y = 0; y < gn; y++) {
+        for (int x = 0; x < gn; x++) {
+            int q = ((x >= gn / 2) ? 1 : 0) | ((y >= gn / 2) ? 2 : 0);
+            if (q == bq) mat_bleach += (double)wu->matrix[y * gn + x];
+            else         mat_other  += (double)wu->matrix[y * gn + x];
+        }
+    }
+    mat_bleach /= (double)(nt / 4);
+    mat_other  /= (double)(3 * nt / 4);
+    double rel_err = world_ledger_error(wu) / (wu->ledger.I + wu->ledger.initial_energy + 1.0);
+    double v4_diff = 999.0;
+    int v4_ok = 0;
+    if (wu2) {
+        v4_diff = fabs(world_energy_orgs(wu) - world_energy_orgs(wu2))
+                + fabs(world_energy_chem(wu) - world_energy_chem(wu2))
+                + fabs(world_energy_matrix(wu) - world_energy_matrix(wu2))
+                + fabs(world_energy_toxin(wu) - world_energy_toxin(wu2));
+        v4_ok = (wu->rng == wu2->rng && wu->shock_type == wu2->shock_type &&
+                 wu->shock_timer == wu2->shock_timer && v4_diff == 0.0);
+        world_destroy(wu2);
+    }
+    world_destroy(wu);
+
+    int pass = (vx_calm * vx_storm < 0.0f && fabsf(vx_storm) > 1.8f * fabsf(vx_calm) &&
+                c_after > c_before + 100 && mat_bleach < mat_other - 0.8 &&
+                rel_err < 1e-10 && v4_ok);
+    printf("  storm dx=%+.2f->%+.2f | upwell C%d %lld->%lld | bleach mat=%.2f vs other=%.2f | rel|dE|=%.2e | v4_dE=%.1e | %s\n",
+           vx_calm, vx_storm, target_c, (long long)c_before, (long long)c_after,
+           mat_bleach, mat_other, rel_err, v4_diff, pass ? "PASS" : "FAIL");
+    return pass;
+}
+
 int main(void) {
     int p1 = test1_energy_ledger();
     int p2 = test2_physical_swimming();
@@ -441,6 +661,8 @@ int main(void) {
     int p5 = test5_snapshot_roundtrip();
     int p6 = test6_niche_construction();
     int p7 = test7_v5_modules();
-    printf("\n=== EMBODIED-ALIFE UNIT TEST SUMMARY: %d/7 PASSED ===\n", p1 + p2 + p3 + p4 + p5 + p6 + p7);
-    return (p1 && p2 && p3 && p4 && p5 && p6 && p7) ? 0 : 1;
+    int p8 = test8_toxins_and_venom();
+    int p9 = test9_environmental_shocks();
+    printf("\n=== EMBODIED-ALIFE UNIT TEST SUMMARY: %d/9 PASSED ===\n", p1 + p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9);
+    return (p1 && p2 && p3 && p4 && p5 && p6 && p7 && p8 && p9) ? 0 : 1;
 }

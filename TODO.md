@@ -1,7 +1,7 @@
 # Embodied ALife — Project To-Do List
 
 ## Packaging & Sharing
-- [ ] **Compile `src/world.c` to WebAssembly (WASM)** so a standalone browser-only viewer runs at ~60–70% of native `-O3` C speed (fast enough for `2×` world + `50×–200×` Turbo) with a single C codebase instead of maintaining a slow JS port (`web/index.html`).
+- [x] **Compile `src/world.c` to WebAssembly (WASM)** via shared `src/frame_pack.h` + `src/wasm_bridge.c` + automatic GitHub Pages workflow (`.github/workflows/pages.yml`) so `web/c_viewer.html` runs standalone in any browser at native-C WASM speed with native `.emb` download/upload.
 
 ## Physics & Locomotion (v5 / v6)
 - [x] **Fix `CELL_BRAIN`/`CELL_EYE` passive tail-splint keel & Euler spring-resonance exploits + add evolvable pure-RFT Stabilizer/Fin cell (`CELL_FIN`, v5.1–v5.2):**
@@ -12,15 +12,13 @@
   - **Option B — Separate `CELL_CILIA` (flagellum) from pure-RFT `CELL_MUSCLE`:** Let single-celled / early multicellular organisms evolve autonomous beating cilia first, and then evolve pure Newton-3rd-law undulatory muscles + neural CPGs on top of already-motile bodies.
 
 ## Interactions & Behavioral Coevolution (Future)
-- [ ] **Selective Environmental Shocks / Catastrophes (Punctuated Equilibrium):**
-  - Test aperiodic, recoverable environmental upheavals (~150k–350k steps apart, lasting ~15k–30k steps, targeting 30–60% turnover without resetting the ecosystem to simple weeds) to break incumbent lock-in and sustain late-stage novelty:
-    - **Super-Storm / Current Reversal:** `2.5×` gyre currents + direction flip (rewards strong `2H` swimmers, fins, and coral reef shelter).
-    - **Chemical Upwelling Shift:** Temporarily swap inflow from `C0` to `C1`/`C2` (breaks `0→1` monocultures and sparks secondary-metabolizer radiations).
-    - **Reef Bleaching / Relocation:** Dissolve reefs in one quadrant while blooming nutrients elsewhere (forces migration, rewarding eyes and navigation).
-- [ ] **Creature-Emitted Toxins & Aposematic Warning Colors (Chemical Defense / Venom / Allelopathy):**
-  - Add an energy-conserving local toxin plume (`CELL_TOXIN` gland or neural secretion converting `E` → short-lived diffusing chemical potential → Heat `H`) that damages non-kin (`Hamming(surface_tag) > 2`) on contact/plume entry.
-  - Guardrails: real synthesis energy cost, short decay radius (local defensive halo / coral allelopathy, not global poison gas), and kin-tag specificity or detox upkeep.
-  - Pairs naturally with `CELL_EYE` + heritable `surface_tag` to unlock **aposematism** (warning colors), visual predator avoidance, and **Batesian/Müllerian mimicry**.
+- [x] **Selective Environmental Shocks / Catastrophes (Punctuated Equilibrium, v5.3 `V5_SHOCKS`):**
+  - Aperiodic recoverable upheavals (`140k–300k` steps apart, lasting `18k–32k` steps) + live viewer trigger buttons (`⚡ Storm`, `🌋 Upwell`, `🪸 Bleach`, `Calm`) and HUD countdown:
+    - **Super-Storm / Current Reversal:** `2.5×` reversed Gyre currents + scouring.
+    - **Chemical Upwelling Shift:** Non-cradle inflow shifts `C0 → C1/C2` (exact `I` ledger).
+    - **Reef Bleaching / Relocation:** Rapid coral dissolution (`100% → Heat H`) in one quadrant while blooming nutrients in the opposite quadrant.
+- [x] **Creature-Emitted Toxins & Aposematic Warning Colors (Chemical Defense / Venom / Allelopathy, v5.3 `V5_TOXIN` / `CELL_TOXIN`):**
+  - Energy-conserving short-lived toxin plume (`TOXIN_POT = 2`, ~24-step decay `100% → Heat H`), active (`out[5]`) + pain-reflex emission, contact venom jolt on predation bite, kin-tag immunity (`Hamming <= 2`), foreign-toxin sensory channel (`sens[0]`), and neon-magenta viewer plume/cell rendering.
 - [ ] **New organism-to-organism interactions (`out[5]` Bioluminescence & Parasitic/Reef Latching):**
   - **Bioluminescent signaling/lures (`out[5]`):** Let organisms actively modulate a visual beacon/glow on their `surface_tag` channel (enabling anglerfish lures, warning flashes, schooling signals, and active aggressive mimicry).
   - **Physical adhesion / latching:** Allow jaws or adhesive hooks to latch onto larger hosts (true ectoparasites riding whale-grazers!) or anchor onto coral reefs against currents.

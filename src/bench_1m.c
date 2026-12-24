@@ -48,7 +48,7 @@ static void capture_snapshot(const World *w, Snapshot *sn, unsigned int *rng) {
 }
 
 static void format_body_sig(const Organism *o, char *buf, size_t sz) {
-    int cg = 0, cm = 0, ce = 0, cj = 0, ca = 0, cb = 0, cf = 0;
+    int cg = 0, cm = 0, ce = 0, cj = 0, ca = 0, cb = 0, cf = 0, ct = 0;
     for (int k = 0; k < o->n_cells; k++) {
         // Count via blueprint expansion? Better: directly from developed cells? Wait: we want blueprint or mature!
         // Use blueprint expansion directly so juveniles match adults!
@@ -65,6 +65,7 @@ static void format_body_sig(const Organism *o, char *buf, size_t sz) {
         if (n->type == CELL_ARMOR)  ca += mult;
         if (n->type == CELL_BRAIN)  cb += mult;
         if (n->type == CELL_FIN)    cf += mult;
+        if (n->type == CELL_TOXIN)  ct += mult;
     }
     int ah = 0;
     for (int h = 0; h < o->n_hinges; h++) if (o->hinges[h].muscle_out >= 0) ah++;
@@ -76,6 +77,7 @@ static void format_body_sig(const Organism *o, char *buf, size_t sz) {
     if (ca) pos += (size_t)snprintf(buf + pos, sz - pos, "%dA", ca);
     if (cb) pos += (size_t)snprintf(buf + pos, sz - pos, "%dB", cb);
     if (cf) pos += (size_t)snprintf(buf + pos, sz - pos, "%dF", cf);
+    if (ct) pos += (size_t)snprintf(buf + pos, sz - pos, "%dT", ct);
     snprintf(buf + pos, sz - pos, "(%dH)", ah);
 }
 
@@ -91,7 +93,7 @@ static void log_snapshot_eco(const World *w, int snap_idx, const ReflexStats *rf
     WorldStats st = world_compute_stats(w);
     int na = 0;
     float xs[MAX_ORGS], ys[MAX_ORGS];
-    int n_mus = 0, n_ah1 = 0, n_ah2 = 0, n_eye = 0, n_jaw = 0, n_arm = 0, n_brn = 0, n_fin = 0, n_rad = 0;
+    int n_mus = 0, n_ah1 = 0, n_ah2 = 0, n_eye = 0, n_jaw = 0, n_arm = 0, n_brn = 0, n_fin = 0, n_tox = 0, n_rad = 0;
     int n_pred = 0, n_obl_pred = 0, n_nogut = 0;
     int sub_cnt[CHEM_K] = {0};
     double sum_cells = 0.0, sum_H = 0.0, sum_fsp = 0.0, sum_fst = 0.0;
@@ -110,7 +112,7 @@ static void log_snapshot_eco(const World *w, int snap_idx, const ReflexStats *rf
         sum_cells += (double)o->target_cells;
         sum_H += (double)o->g.n_hidden;
 
-        bool hm = 0, he = 0, hj = 0, ha = 0, hb = 0, hf = 0, hgut = 0, hrad = 0;
+        bool hm = 0, he = 0, hj = 0, ha = 0, hb = 0, hf = 0, ht = 0, hgut = 0, hrad = 0;
         for (int k = 0; k < o->g.n_nodes; k++) {
             const BlueprintNode *nd = &o->g.nodes[k];
             if (nd->parent >= 0 && nd->mirror >= 3) hrad = 1;
@@ -124,6 +126,7 @@ static void log_snapshot_eco(const World *w, int snap_idx, const ReflexStats *rf
                 sum_fst += (nd->param_b < 1) ? 3.0 : (double)(nd->param_b > 8 ? 8 : nd->param_b);
                 n_fin_nodes++;
             }
+            else if (nd->type == CELL_TOXIN) ht = 1;
             else if (nd->type == CELL_JAW) hj = 1;
             else if (nd->type == CELL_GUT) {
                 hgut = 1;
@@ -141,6 +144,7 @@ static void log_snapshot_eco(const World *w, int snap_idx, const ReflexStats *rf
         if (ha) n_arm++;
         if (hb) n_brn++;
         if (hf) n_fin++;
+        if (ht) n_tox++;
         if (hrad) n_rad++;
 
         double tot_in = o->energy_from_chem + o->energy_from_pred;
@@ -188,12 +192,13 @@ static void log_snapshot_eco(const World *w, int snap_idx, const ReflexStats *rf
             if (w->matrix[gy * gn + gx] > 0) n_in_mat++;
         }
     }
-    printf("  Snap[%2d] t=%7d | N=%4d G=%4d c=%.1f H=%.1f | MUS=%3.0f%% AH1=%2.0f%% AH2=%2.0f%% EYE=%2.0f%% JAW=%2.0f%% ARM=%2.0f%% BRN=%2.0f%% FIN=%2.0f%%(%.1f,%.1f) RAD=%2.0f%% | C0/1/2/3+/6=%2.0f/%2.0f/%2.0f/%2.0f/%2.0f | Pr=%2.0f%%(Ob=%2.0f%%,NoG=%2.0f%%) | Mat=%2.0f%%(Rf=%2.0f%%,in=%2.0f%%) | mp=%2.0f%% myo=%.2f CPG=%2.0f%% | k=%6d | top:",
+    printf("  Snap[%2d] t=%7d | N=%4d G=%4d c=%.1f H=%.1f | MUS=%3.0f%% AH1=%2.0f%% AH2=%2.0f%% EYE=%2.0f%% JAW=%2.0f%% ARM=%2.0f%% BRN=%2.0f%% FIN=%2.0f%%(%.1f,%.1f) TOX=%2.0f%% RAD=%2.0f%% | C0/1/2/3+/6=%2.0f/%2.0f/%2.0f/%2.0f/%2.0f | Pr=%2.0f%%(Ob=%2.0f%%,NoG=%2.0f%%) | Mat=%2.0f%%(Rf=%2.0f%%,in=%2.0f%%) | mp=%2.0f%% myo=%.2f CPG=%2.0f%% | shk=%d k=%6d | top:",
            snap_idx, w->step_count, na, st.max_gen,
            na ? sum_cells / na : 0.0, na ? sum_H / na : 0.0,
            na ? 100.0*n_mus/na : 0, na ? 100.0*n_ah1/na : 0, na ? 100.0*n_ah2/na : 0,
            na ? 100.0*n_eye/na : 0, na ? 100.0*n_jaw/na : 0, na ? 100.0*n_arm/na : 0, na ? 100.0*n_brn/na : 0,
            na ? 100.0*n_fin/na : 0, n_fin_nodes ? sum_fsp/n_fin_nodes : 0.0, n_fin_nodes ? sum_fst/n_fin_nodes : 0.0,
+           na ? 100.0*n_tox/na : 0,
            na ? 100.0*n_rad/na : 0,
            tot_g ? 100.0*sub_cnt[0]/tot_g : 0, tot_g ? 100.0*sub_cnt[1]/tot_g : 0, tot_g ? 100.0*sub_cnt[2]/tot_g : 0,
            tot_g ? 100.0*n_c3p/tot_g : 0, tot_g ? 100.0*sub_cnt[6]/tot_g : 0,
@@ -202,7 +207,7 @@ static void log_snapshot_eco(const World *w, int snap_idx, const ReflexStats *rf
            (rf && rf->n_2h_obs > 0) ? 100.0 * rf->n_mp_obs / rf->n_2h_obs : 0.0,
            (rf && rf->n_2h_obs > 0) ? rf->mean_myo : 1.0,
            (rf && rf->n_2h_obs > 0) ? 100.0 * rf->n_cpg_obs / rf->n_2h_obs : 0.0,
-           w->total_pred_kills);
+           w->total_shocks, w->total_pred_kills);
     for (int s = 0; s < n_sigs && s < 3; s++) {
         printf(" %s:%.0f%%", sigs[s], na ? 100.0 * sig_cnt[s] / na : 0.0);
     }
@@ -274,7 +279,7 @@ int main(int argc, char **argv) {
     const char *resume_path = (argc > 6 && argv[6][0] && strcmp(argv[6], "-") != 0) ? argv[6] : NULL;
     int niche_on            = (argc > 7) ? atoi(argv[7]) : 1;
     int radial_on           = (argc > 8) ? atoi(argv[8]) : 1;
-    int v5_flags            = (argc > 9) ? (atoi(argv[9]) & 7) : (int)(V5_RECOMB | V5_BIOMES);
+    int v5_flags            = (argc > 9) ? (atoi(argv[9]) & 31) : (int)(V5_RECOMB | V5_BIOMES | V5_TOXIN | V5_SHOCKS);
 
     WorldConfig cfg = world_config_scaled(ECO_E2, 2, seed);
     cfg.sw_inflow_mode  = inflow_mode;

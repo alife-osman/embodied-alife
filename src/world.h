@@ -28,8 +28,16 @@ typedef enum {
     CELL_ARMOR  = 4,  // Hardened physical shield
     CELL_BRAIN  = 5,  // Unlocks +2 extra CTRNN hidden neurons (when A2 ON)
     CELL_FIN    = 6,  // Hydrodynamic stabilizer / keel fin (low g_par, high lateral yaw damping g_perp)
-    CELL_TYPE_COUNT = 7
+    CELL_TOXIN  = 7,  // Chemical defense / venom / allelopathy gland (secretes short-lived energy-conserving toxin plume)
+    CELL_TYPE_COUNT = 8
 } CellType;
+
+typedef enum {
+    SHOCK_NONE      = 0,
+    SHOCK_STORM     = 1, // Super-Storm / Current Reversal: 2.5x reversed Gyre currents + scouring
+    SHOCK_UPWELLING = 2, // Chemical Upwelling Shift: non-cradle inflow shifts C0 -> C1/C2
+    SHOCK_BLEACH    = 3  // Reef Bleaching / Relocation: rapid coral dissolution in 1 quadrant + opposite bloom
+} ShockType;
 
 typedef enum {
     ECO_E0  = 0, // Clamped static
@@ -218,15 +226,31 @@ typedef struct {
 
     // Local proprioceptive stretch-fatigue state per hinge (stored outside Organism -> v1/v2 snapshot compat!)
     float hinge_stretch[MAX_ORGS][MAX_HINGES];
+
+    // v5.3 Creature-emitted short-lived toxin plume field (TOXIN_POT=2 E/unit, fast decay -> Heat H)
+    int64_t toxin[GRID_N_MAX * GRID_N_MAX];
+    uint8_t toxin_tag[GRID_N_MAX * GRID_N_MAX];
+    uint8_t toxin_tag_tmp[GRID_N_MAX * GRID_N_MAX];
+
+    // v5.3 Selective environmental shocks / catastrophes (Punctuated Equilibrium)
+    int shock_type;      // ShockType (0=none, 1=storm, 2=upwelling, 3=bleach)
+    int shock_timer;     // Steps remaining in active shock (0 when calm)
+    int next_shock_step; // Step count at which next aperiodic shock begins
+    int shock_param;     // Context param (upwelling chem 1/2, bleach quadrant 0..3, storm sign)
+    int total_shocks;    // Cumulative shocks triggered
 } World;
 
 #define MATRIX_POT    1LL
 #define MATRIX_MAX    24LL
+#define TOXIN_POT     2LL
+#define TOXIN_MAX     24LL
 
 #define V5_RECOMB     (1u << 0) // Modular kin-matched recombination (organ subtree + whole-neuron CTRNN crossover)
 #define V5_STRETCH    (1u << 1) // Local proprioceptive stretch-reflex (no global clock), capped & costlier than neural CPG
 #define V5_BIOMES     (1u << 2) // 3 smooth physical ocean biomes (Pelagic Gyre / Sunlit Shallows / Abyssal Trench) + reef sweet-spot
-#define V5_ALL        (V5_RECOMB | V5_STRETCH | V5_BIOMES)
+#define V5_TOXIN      (1u << 3) // Creature-emitted toxins (CELL_TOXIN) + aposematic warning colors
+#define V5_SHOCKS     (1u << 4) // Aperiodic selective environmental shocks (Super-Storm / Upwelling / Bleaching)
+#define V5_ALL        (V5_RECOMB | V5_STRETCH | V5_BIOMES | V5_TOXIN | V5_SHOCKS)
 
 extern const int64_t CHEM_POT[CHEM_K];
 
@@ -249,10 +273,12 @@ void   world_seed_primordial(World *w, int n_protocells);
 
 // Core stepping & diagnostics
 void       world_step(World *w);
+void       world_trigger_shock(World *w, int shock_type, int duration);
 void       world_biome_at(float W, float x, float y, float out_w[3], float *out_vx, float *out_vy);
 int        world_island_state(const World *w, int ix, int iy, float *out_wx, float *out_wy);
 double     world_energy_chem(const World *w);
 double     world_energy_matrix(const World *w);
+double     world_energy_toxin(const World *w);
 double     world_energy_orgs(const World *w);
 double     world_ledger_error(const World *w);
 WorldStats world_compute_stats(const World *w);

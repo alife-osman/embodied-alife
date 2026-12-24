@@ -2,7 +2,9 @@
 
 A fast, strictly energy-conserving 2D embodied artificial life simulator written in pure C (`-O3`, zero external dependencies) with a real-time browser viewer (`3,000–6,000+ steps/sec` on 1 CPU core).
 
-Organisms grow from a single primordial cell (`1G`) into articulated multicellular bodies with **7 specialized cell types**, **continuous-time recurrent neural networks (CTRNN)**, **anisotropic resistive-force hydrodynamics**, **7-chemical cross-feeding metabolism (`C0–C6`)**, **persistent coral reef niche construction**, **ocean biomes with currents**, and **kin-matched modular recombination**.
+Organisms grow from a single primordial cell (`1G`) into articulated multicellular bodies with **8 specialized cell types** (including evolvable pure-RFT fins and venom/toxin glands), **continuous-time recurrent neural networks (CTRNN)**, **anisotropic resistive-force hydrodynamics**, **7-chemical cross-feeding metabolism (`C0–C6`)**, **persistent coral reef niche construction**, **ocean biomes with currents**, **selective environmental shocks**, and **kin-matched modular recombination**.
+
+> **Run live in your browser (WebAssembly, zero install):** [`https://alife-osman.github.io/embodied-alife/`](https://alife-osman.github.io/embodied-alife/) (pass `?seed=101` to replay a specific seed!)
 
 ---
 
@@ -24,13 +26,13 @@ This compiles `embodied_server` (`-O3`), starts the local simulation server on `
 **Viewer features:**
 - **Inspector & Live Neural Net:** Click any creature to inspect its body plan, enzymes, lineage, energy budget, and live CTRNN weights/activations (toggle **Follow** to track it).
 - **Real-Time Ecological Plots:** Population/biomass, Lotka-Volterra **Phase** space, and cumulative top-clade **Muller** diagram.
-- **Interactive Controls:** Flip ecology, biome, recombination, mutation, radial/segment duplication, and nutrient-cloud opacity live; save/load bit-exact `.emb` world snapshots; replay any RNG seed.
+- **Interactive Controls:** Flip ecology, biome, recombination, toxins, shocks, mutation, radial/segment duplication, separate **Nutrient Clouds** & **Coral Reefs** opacity sliders, and live shock triggers (`Storm` / `Upwell` / `Bleach`) live; save/load bit-exact `.emb` world snapshots; replay any RNG seed.
 
 ### 2. Run the Automated Verification Suite
 ```sh
 make test
 ```
-Runs **7/7 automated physics & conservation tests**:
+Runs **9/9 automated physics & conservation tests** (including creature-emitted toxins/venom + anti-splint and selective environmental shocks + v4 save/load):
 1. **Exact Energy Ledger Conservation** across `E0`, `E0m`, `E1`, `E2`, and exploit-probe modes (`rel|dE| ~ 1e-13`–`1e-16` over 1,000 steps; `< 1e-9` over 2,000,000 steps).
 2. **Newton-3rd-Law Anisotropic Swimming & Stereo Steering** (2-hinge CTRNN CPG oscillator).
 3. **Physical Armor vs. Soft-Core Contact Predation** (`~10×` armor protection, exact energy transfer + heat dissipation).

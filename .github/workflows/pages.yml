@@ -1,0 +1,60 @@
+name: Deploy WebAssembly Viewer to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Emscripten
+        uses: mymindstorm/setup-emsdk@v14
+
+      - name: Compile C11 engine to WebAssembly
+        run: |
+          mkdir -p _site
+          emcc -O3 -std=c11 -msimd128 -Isrc \
+            src/wasm_bridge.c src/world.c -lm \
+            -sMODULARIZE=1 \
+            -sEXPORT_NAME=createEmbodiedModule \
+            -sALLOW_MEMORY_GROWTH=1 \
+            -sINITIAL_MEMORY=67108864 \
+            -sEXPORTED_FUNCTIONS='["_wasm_init","_wasm_seed","_wasm_step_frame","_wasm_frame_ptr","_wasm_config","_wasm_shock","_wasm_action","_wasm_save_file","_wasm_load_file"]' \
+            -sEXPORTED_RUNTIME_METHODS='["ccall","HEAPU8","FS"]' \
+            -o _site/embodied.js
+          python3 -c '
+          s = open("web/c_viewer.html", "r", encoding="utf-8").read()
+          inject = "<script>window.EMBODIED_WASM = true;</script>\n<script src=\"./embodied.js\"></script>\n<script>"
+          idx = s.rfind("<script>")
+          assert idx != -1
+          open("_site/index.html", "w", encoding="utf-8").write(s[:idx] + inject + s[idx+8:])
+          '
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

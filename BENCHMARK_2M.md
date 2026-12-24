@@ -265,3 +265,37 @@
    - **Clonal interference:** `EYE`, `BRN`, and `2H` repeatedly evolved in *separate* clonal waves and turned over before ever combining into a single lineage (motivating **Module A: Kin-Matched Recombination**).
    - **Zero CPG graduation (`CPG = 0%`, `myo_w = 0.98–1.00`):** The free global myogenic reflex leaves zero selection pressure to recruit `CELL_BRAIN` for neural swimming rhythms (motivating **Module B: Capped/Costly Local Proprioceptive Stretch-Reflex**).
    - **Too-sparse reefs (`Rf = 0–2%`):** `erode_p = 40` kept dense reefs near zero, limiting spatial niche segregation (motivating **Module C: 3 Smooth Ocean Biomes + Mid-Density Reef Sweet-Spot**).
+
+---
+
+## 12. Engine v5.2 Size-Neutral Recombination + 3 Biomes + Pure-RFT Evolvable `CELL_FIN` (2M Steps, Seeds `101` & `202`)
+
+**Changes tested (now default `sw_v5_flags = 5`, `R1 S0 B1`):**
+- Fixed v5.0's additive recombination bloat (`c = 12.2 → EXTINCT` on `f=5 s202`) with **size-neutral homologous subtree swap** (`80%` equal-size swap / `10%` bounded grow / `10%` bounded prune, rate `0.18`).
+- Softened `CELL_EYE`/`CELL_BRAIN` passive hinges (`k = 10`) & CFL-damped springs (closing the `2G1M2B` tail-splint keel & `1G2B(0H)` Euler-resonance exploits).
+- Replaced artificial fin lift with **100% purely dissipative local-chord RFT hydrofoil drag** + CFL-capped viscoelastic fin-hinge damping and freely evolvable `(span 1..8, stiffness 1..8)`.
+
+**Resumable v3 Snapshots Saved at `t = 2,000,000`:**
+- `snapshots/bench2m_v52_s101_t2000k.emb`
+- `snapshots/bench2m_v52_s202_t2000k.emb`
+
+### Results Summary
+| Metric (`0k → 2,000k`) | `s101` (v5.2 `R+B`) | `s202` (v5.2 `R+B`) | Compare v5.0 `f=5` (`R+B` bloat) |
+|---|---:|---:|---:|
+| Worst Crash Trough (`minN_trough`) | **`195`** (zero crashes!) | **`281`** (highest v5 floor!) | `202` / **`0` (EXTINCT at `1200k`!)** |
+| Mean Body Size (`c`, cells) | **`4.1–4.7`** (lean, zero bloat) | **`3.1–4.0`** (lean, zero bloat) | `4.8` / `12.2` (fatal bloat) |
+| `AH2` (`2H+` Pelagic Swimmers) | **`87–91%`** (`400k → 2M`!) | `1–38%` (`2G2M1A(3H): 16%`) | `7%` / `19%` |
+| Peak / Final `ARM%` (Armor) | **`17%`** (`1200k`: `3G1M1A(2H)`) → `10%` | **`39%`** (`800k`) → **`24%`** (`2M`) | `1%` / `60%→0%` |
+| Peak / Final `BRN%` (`H`) | **`25%`** (`1800k`: `3G1M1J1B(2H)`) → `2%` | **`11%`** (`1000k`) → **`8%`** (`2M`) | `43%` / `21%→0%` |
+| Peak `EYE%` / Deep `C3+%` | `9%` / `1%` | **`16%`** (`2G1M2E: 13%`) / **`21%`** (`800k`) | `22% / 0%` |
+| Reef `Mat%` / Dense `Rf%` | `8–41%` / `0–9%` (`5%` at `2M`) | `6–56%` / `0–44%` (`5%` at `2M`) | `0.3%` / `17%→0%` |
+| `FIN%` (Pure-RFT Evolvable Fins) | `0–2%` | `0–1%` | n/a |
+| Adjacent `200k` Shifts (`dir/coex/rev`) | **`4 / 0 / 3`** (strong late bursts!) | `1 / 1 / 2` (`2M/1800k`: `COEX`) | `7/0/2` / extinct |
+| Late Spans (`2M vs 800k / 1200k / 1600k`) | `-0.237 / -0.229 / -0.528` (Red Queen) | **`+0.199 / +0.311 / +0.163`** (all `+`!) | `+0.62/+0.06` / extinct |
+| Knockouts (`SELF / REC / BRN`) | `-0.165 / +0.015 / -0.097 (n=1)` | `-0.217 / -0.140 / +0.079 (n=6)` | `+0.16 / +0.36` |
+| Exact Energy Ledger `rel\|dE\|` | `3.92 × 10⁻¹⁰` | `3.95 × 10⁻⁹` | `1.1 × 10⁻⁹` |
+
+### Key Conclusions
+1. **Size-neutral recombination completely eliminated the bloat extinction (`minN: 0 → 281` on `s202`, `195` on `s101`),** keeping body sizes crisp (`3.1–4.7` cells) while preserving rich multi-organ radiations (`3G1M1A(2H)`, `3G1M1J1B(2H)`, `2G2M1A(3H)`, `2G1M2E(1H)`).
+2. **Genuine multi-regime ecology & sustained late adaptation:** `s101` locked into a high-speed `2H` pelagic Red-Queen arms race (`AH2 = 87–91%`, `4/10` directional shifts, armored `2H` grazers breaking out at `1.0M–1.2M` and brained `2H` predators surging to `25%` at `1.8M`), while `s202` cycled through a massive `N = 1,440` coral-reef + deep-chemistry boom (`C3+ = 21%`, `Rf = 44%`, `ARM = 39%`, `3H` armored builders), a predator-driven collapse at `1.2M`, and a full secondary reef/armor rebound (`ARM = 24%`, `BRN = 8%`) with **strictly positive late time-shift spans across all horizons (`2M vs 0k..1600k`)**.
+3. **Honest pure-RFT `CELL_FIN` stayed rare (`0–2%`):** Without artificial lift, a fin only yields net propulsion when placed cleanly behind the rear swimming segment (`angle ≈ 0`); random attachment angles elsewhere add wetted drag/mass/upkeep, and Hox-duplicated `2H` spines (`195 px`) already outrun `1H+1F` (`185 px`). Fins remain a clean, exploit-free part of the body-plan repertoire that may see stronger selection under heavier currents (e.g., Super-Storm shocks) or lower fin upkeep/drag.

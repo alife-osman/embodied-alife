@@ -4,6 +4,7 @@
 
 #define _POSIX_C_SOURCE 200809L
 #include "world.h"
+#include "frame_pack.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -84,220 +85,10 @@ static void reset_sim(EcologyMode eco, int founder_mode, int scale, int inflow_m
 }
 
 // =========================================================================
-// Binary Frame Packing (little-endian, ~25-50 KB per frame!)
+// Binary Frame Packing (shared with WebAssembly via src/frame_pack.h!)
 // =========================================================================
-typedef struct {
-    uint8_t *buf;
-    size_t pos;
-    size_t cap;
-} Writer;
-
-static void w_ensure(Writer *wr, size_t need) {
-    if (wr->pos + need <= wr->cap) return;
-    size_t ncap = wr->cap ? wr->cap * 2 : (256 * 1024);
-    while (ncap < wr->pos + need) ncap *= 2;
-    wr->buf = realloc(wr->buf, ncap);
-    wr->cap = ncap;
-    g_frame_buf = wr->buf;
-    g_frame_cap = wr->cap;
-}
-static inline void w_u8(Writer *wr, uint8_t v)   { w_ensure(wr, 1); wr->buf[wr->pos++] = v; }
-static inline void w_i8(Writer *wr, int8_t v)    { w_u8(wr, (uint8_t)v); }
-static inline void w_u32(Writer *wr, uint32_t v) { w_ensure(wr, 4); memcpy(wr->buf + wr->pos, &v, 4); wr->pos += 4; }
-static inline void w_i32(Writer *wr, int32_t v)  { w_ensure(wr, 4); memcpy(wr->buf + wr->pos, &v, 4); wr->pos += 4; }
-static inline void w_f32(Writer *wr, float v)    { w_ensure(wr, 4); memcpy(wr->buf + wr->pos, &v, 4); wr->pos += 4; }
-
 static size_t build_binary_frame(int sel_id, double step_ms, int steps_run) {
-    World *w = g_world;
-    Writer wr = { g_frame_buf, 0, g_frame_cap };
-    w_ensure(&wr, 128 * 1024);
-
-    // Count alive & find selected slot
-    int n_alive = 0, max_gen = 0, sel_slot = -1;
-    for (int i = 0; i < w->cfg.max_orgs; i++) {
-        const Organism *o = &w->orgs[i];
-        if (!o->alive || o->n_cells == 0) continue;
-        n_alive++;
-        if (o->generation > max_gen) max_gen = o->generation;
-        if (o->id == sel_id) sel_slot = i;
-    }
-
-    double err = world_ledger_error(w);
-    double denom = w->ledger.I + fabs(w->ledger.R) + w->ledger.initial_energy + 1.0;
-    float rel_err = (float)(err / denom);
-
-    int gn = w->grid_n;
-    int tiles_per_side = gn / 32;
-    int n_islands = (w->cfg.sw_inflow_mode == 0) ? (tiles_per_side * tiles_per_side) : 0;
-
-    // Header ("EMB2" protocol with dynamic W, grid_n, n_islands!)
-    w_u32(&wr, 0x454D4232u); // Magic "EMB2"
-    w_f32(&wr, w->cfg.W);
-    w_i32(&wr, gn);
-    w_i32(&wr, n_islands);
-    w_i32(&wr, w->step_count);
-    w_i32(&wr, n_alive);
-    w_i32(&wr, w->total_births);
-    w_i32(&wr, w->total_deaths);
-    w_i32(&wr, max_gen);
-    w_i32(&wr, w->total_pred_kills);
-    w_f32(&wr, rel_err);
-    w_f32(&wr, (float)step_ms);
-    w_i32(&wr, steps_run);
-    w_i32(&wr, sel_slot >= 0 ? 1 : 0);
-
-    // Current island vent centers & bloom/drought/cradle state (n_islands x 2 floats, sign-encoded with zero byte bloat!)
-    if (n_islands > 0) {
-        for (int iy = 0; iy < tiles_per_side; iy++) {
-            for (int ix = 0; ix < tiles_per_side; ix++) {
-                float wx = 0.0f, wy = 0.0f;
-                int st = world_island_state(w, ix, iy, &wx, &wy);
-                if (st == 0)      wx = -(wx + 1.0f);
-                else if (st == 2) wy = -(wy + 1.0f);
-                w_f32(&wr, wx);
-                w_f32(&wr, wy);
-            }
-        }
-    }
-
-    // 1. Pre-tonemapped gn x gn RGB chemical field (distinct C0..C6 palette matching viewer Gut C: 0..6 legend)
-    // C0=#2de39a, C1=#b7f23a, C2=#ff9f2e, C3=#ff6b6b, C4=#f056c7, C5=#4d88ff, C6=#e63956
-    static const double CHEM_R[7]    = {  31.0, 146.0, 209.0, 209.0, 197.0,  65.0, 189.0 };
-    static const double CHEM_G[7]    = { 154.0, 194.0, 130.0,  88.0,  71.0, 114.0,  47.0 };
-    static const double CHEM_B[7]    = { 105.0,  46.0,  38.0,  88.0, 163.0, 214.0,  71.0 };
-    static const double CHEM_GAIN[7] = {  0.22,  0.55,  0.55,  0.55,  0.55,  0.55,  0.45 };
-    static const double CHEM_PRIO[7] = {  0.35,  1.00,  1.00,  1.00,  1.00,  1.00,  1.00 };
-    int n_tiles = gn * gn;
-    w_ensure(&wr, (size_t)n_tiles * 3);
-    uint8_t *rgb = wr.buf + wr.pos;
-    bool show_biomes = (w->cfg.sw_v5_flags & V5_BIOMES) != 0;
-    float tile_w = w->cfg.W / (float)gn;
-    for (int i = 0; i < n_tiles; i++) {
-        double cr = 0.0, cg = 0.0, cb = 0.0;
-        double w_tot = 0.0, a_tot = 0.0, a_max = 0.0;
-        int n_chem = 0;
-        for (int k = 0; k < 7; k++) {
-            int64_t val = w->chem[k][i];
-            if (val <= 0) continue;
-            double a = (val >= 64) ? 1.0 : (1.0 - exp(-(double)val * CHEM_GAIN[k]));
-            double wk = a * a * CHEM_PRIO[k];
-            cr += wk * CHEM_R[k];
-            cg += wk * CHEM_G[k];
-            cb += wk * CHEM_B[k];
-            w_tot += wk;
-            a_tot += a;
-            if (a > a_max) a_max = a;
-            n_chem++;
-        }
-        if (n_chem > 0) {
-            double env = (n_chem == 1) ? a_max : (1.0 - (1.0 - a_max) * exp(-(a_tot - a_max) * 0.7));
-            double inv = env / w_tot;
-            cr *= inv;
-            cg *= inv;
-            cb *= inv;
-        }
-        double r_f = 4.0  + cr;
-        double g_f = 9.0  + cg;
-        double b_f = 17.0 + cb;
-        if (show_biomes) {
-            float bw[3];
-            int gx = i % gn, gy = i / gn;
-            world_biome_at(w->cfg.W, ((float)gx + 0.5f) * tile_w, ((float)gy + 0.5f) * tile_w, bw, NULL, NULL);
-            // Subtle ocean biome backdrop: sapphire pelagic gyre, teal sunlit shallows, dark indigo abyss
-            r_f += 2.0 * bw[0] +  5.0 * bw[1] - 4.0 * bw[2];
-            g_f += 6.0 * bw[0] + 18.0 * bw[1] - 7.0 * bw[2];
-            b_f += 16.0 * bw[0] + 14.0 * bw[1] + 2.0 * bw[2];
-        }
-        if (w->cfg.sw_niche_struct) {
-            int64_t mat = w->matrix[i];
-            if (mat > 0) {
-                double gmat = 1.0 - exp(-(double)mat * 0.16);
-                double gcor = (mat > 6) ? fmin(1.0, (double)(mat - 6) / 14.0) : 0.0;
-                double att = 1.0 - 0.35 * gmat - 0.35 * gcor;
-                r_f = r_f * att + 85.0 * gmat + 135.0 * gcor;
-                g_f = g_f * att + 60.0 * gmat +  88.0 * gcor;
-                b_f = b_f * att + 18.0 * gmat +  42.0 * gcor;
-            }
-        }
-        int r = (int)r_f;
-        int g = (int)g_f;
-        int b = (int)b_f;
-        rgb[i * 3 + 0] = (uint8_t)(r < 0 ? 0 : (r > 255 ? 255 : r));
-        rgb[i * 3 + 1] = (uint8_t)(g < 0 ? 0 : (g > 255 ? 255 : g));
-        rgb[i * 3 + 2] = (uint8_t)(b < 0 ? 0 : (b > 255 ? 255 : b));
-    }
-    wr.pos += (size_t)n_tiles * 3;
-
-    // 2. All living organisms
-    for (int i = 0; i < w->cfg.max_orgs; i++) {
-        const Organism *o = &w->orgs[i];
-        if (!o->alive || o->n_cells == 0) continue;
-
-        // Count structural bonds (stiffness >= 8.0)
-        int n_sb = 0;
-        for (int bi = 0; bi < o->n_bonds; bi++) {
-            if (o->bonds[bi].stiffness >= 8.0f) n_sb++;
-        }
-
-        w_i32(&wr, o->id);
-        w_i32(&wr, o->founder_id);
-        w_i32(&wr, o->generation);
-        w_u32(&wr, (uint32_t)(o->g.body_hash & 0xFFFFFFFFu));
-        w_u32(&wr, (uint32_t)(o->g.met_hash  & 0xFFFFFFFFu));
-        w_f32(&wr, o->heading);
-        w_f32(&wr, (float)o->E);
-        w_f32(&wr, o->g.theta_rep);
-        w_f32(&wr, (float)o->energy_from_chem);
-        w_f32(&wr, (float)o->energy_from_pred);
-        w_f32(&wr, o->out[3]);
-        w_f32(&wr, o->g.marks[0]);
-        w_u8(&wr, (uint8_t)o->n_cells);
-        w_u8(&wr, (uint8_t)o->target_cells);
-        w_u8(&wr, (uint8_t)o->g.n_hidden);
-        w_u8(&wr, o->g.surface_tag);
-        w_u8(&wr, (uint8_t)n_sb);
-        w_u8(&wr, 0); w_u8(&wr, 0); w_u8(&wr, 0); // 4-byte align
-
-        for (int k = 0; k < o->n_cells; k++) {
-            const PhysCell *c = &w->cells[o->cell_ids[k]];
-            w_f32(&wr, c->x);
-            w_f32(&wr, c->y);
-            w_f32(&wr, c->radius);
-            w_f32(&wr, c->last_act);
-            w_f32(&wr, c->ray_dir_x);
-            w_f32(&wr, c->ray_dir_y);
-            w_f32(&wr, c->ray_hit_dist);
-            w_u8(&wr, (uint8_t)c->type);
-            w_i8(&wr, c->side);
-            w_u8(&wr, c->param_a);
-            w_u8(&wr, c->param_b);
-        }
-        for (int bi = 0; bi < o->n_bonds; bi++) {
-            if (o->bonds[bi].stiffness < 8.0f) continue;
-            w_u8(&wr, (uint8_t)o->bonds[bi].a);
-            w_u8(&wr, (uint8_t)o->bonds[bi].b);
-        }
-        // Pad to 4-byte alignment
-        while (wr.pos & 3) w_u8(&wr, 0);
-    }
-
-    // 3. Selected organism live CTRNN detail (if present)
-    if (sel_slot >= 0) {
-        const Organism *s = &w->orgs[sel_slot];
-        int H = s->g.n_hidden;
-        w_i32(&wr, H);
-        for (int j = 0; j < MAX_SENS; j++) w_f32(&wr, s->sens[j]);
-        for (int i = 0; i < H; i++)        w_f32(&wr, s->h[i]);
-        for (int oi = 0; oi < 4; oi++)     w_f32(&wr, s->out[oi]);
-        for (int i = 0; i < H; i++)
-            for (int j = 0; j < MAX_SENS; j++) w_f32(&wr, s->g.w_in[i][j]);
-        for (int i = 0; i < H; i++)
-            for (int k = 0; k < H; k++)        w_f32(&wr, s->g.w_rec[i][k]);
-        for (int oi = 0; oi < 4; oi++)
-            for (int i = 0; i < H; i++)        w_f32(&wr, s->g.w_out[oi][i]);
-    }
-
-    return wr.pos;
+    return pack_emb4_frame(g_world, sel_id, step_ms, steps_run, &g_frame_buf, &g_frame_cap);
 }
 
 // =========================================================================
@@ -452,6 +243,8 @@ static void handle_client(int fd) {
         if (get_query_param(qs, "recomb", val, sizeof(val)))  { if (atoi(val)) c->sw_v5_flags |= V5_RECOMB;  else c->sw_v5_flags &= (uint8_t)~V5_RECOMB; }
         if (get_query_param(qs, "stretch", val, sizeof(val))) { if (atoi(val)) c->sw_v5_flags |= V5_STRETCH; else c->sw_v5_flags &= (uint8_t)~V5_STRETCH; }
         if (get_query_param(qs, "biomes", val, sizeof(val)))  { if (atoi(val)) c->sw_v5_flags |= V5_BIOMES;  else c->sw_v5_flags &= (uint8_t)~V5_BIOMES; }
+        if (get_query_param(qs, "toxin", val, sizeof(val)))   { if (atoi(val)) c->sw_v5_flags |= V5_TOXIN;   else c->sw_v5_flags &= (uint8_t)~V5_TOXIN; }
+        if (get_query_param(qs, "shocks", val, sizeof(val)))  { if (atoi(val)) c->sw_v5_flags |= V5_SHOCKS;  else c->sw_v5_flags &= (uint8_t)~V5_SHOCKS; }
         if (get_query_param(qs, "alpha", val, sizeof(val)))  c->sw_alloc_alpha   = (float)atof(val);
         if (get_query_param(qs, "inflow", val, sizeof(val))) c->sw_inflow_mode   = atoi(val);
         if (get_query_param(qs, "mu", val, sizeof(val)))     c->sw_C1_mu         = (float)atof(val);
@@ -459,6 +252,20 @@ static void handle_client(int fd) {
         if (get_query_param(qs, "hmix", val, sizeof(val)))   c->sw_C1_h_mix      = (float)atof(val);
         const char *ok = "{\"ok\":true}";
         send_response(fd, "200 OK", "application/json", ok, strlen(ok));
+        return;
+    }
+
+    if (strcmp(target, "/api/shock") == 0) {
+        char val[32] = {0};
+        int st = 0, dur = 0;
+        if (get_query_param(qs, "type", val, sizeof(val))) st = atoi(val);
+        if (get_query_param(qs, "dur",  val, sizeof(val))) dur = atoi(val);
+        if (st > 0) g_world->cfg.sw_v5_flags |= V5_SHOCKS;
+        world_trigger_shock(g_world, st, dur);
+        char resp[128];
+        snprintf(resp, sizeof(resp), "{\"ok\":true,\"type\":%d,\"timer\":%d,\"param\":%d}",
+                 g_world->shock_type, g_world->shock_timer, g_world->shock_param);
+        send_response(fd, "200 OK", "application/json", resp, strlen(resp));
         return;
     }
 
@@ -564,16 +371,18 @@ static void handle_client(int fd) {
             g_world = nw;
             g_scale = (nw->grid_n >= 128) ? 2 : 1;
             g_eco = nw->cfg.sw_B1_predation ? ECO_E2 : (nw->cfg.sw_B2_depletable ? ECO_E1 : ECO_E0);
-            char resp[360];
+            char resp[420];
             snprintf(resp, sizeof(resp),
-                     "{\"ok\":true,\"step\":%d,\"seed\":%u,\"scale\":%d,\"inflow\":%d,\"alpha\":%.2f,\"mu\":%.3f,\"a2\":%d,\"b1\":%d,\"b2\":%d,\"b3\":%d,\"gated\":%d,\"niche\":%d,\"recomb\":%d,\"stretch\":%d,\"biomes\":%d}",
+                     "{\"ok\":true,\"step\":%d,\"seed\":%u,\"scale\":%d,\"inflow\":%d,\"alpha\":%.2f,\"mu\":%.3f,\"a2\":%d,\"b1\":%d,\"b2\":%d,\"b3\":%d,\"gated\":%d,\"niche\":%d,\"recomb\":%d,\"stretch\":%d,\"biomes\":%d,\"toxin\":%d,\"shocks\":%d}",
                      nw->step_count, nw->cfg.seed, g_scale, nw->cfg.sw_inflow_mode, nw->cfg.sw_alloc_alpha, nw->cfg.sw_C1_mu,
                      nw->cfg.sw_A2_expandable ? 1 : 0, nw->cfg.sw_B1_predation ? 1 : 0,
                      nw->cfg.sw_B2_depletable ? 1 : 0, nw->cfg.sw_B3_crossfeed ? 1 : 0,
                      nw->cfg.sw_gated_eyes ? 1 : 0, nw->cfg.sw_niche_struct ? 1 : 0,
                      (nw->cfg.sw_v5_flags & V5_RECOMB) ? 1 : 0,
                      (nw->cfg.sw_v5_flags & V5_STRETCH) ? 1 : 0,
-                     (nw->cfg.sw_v5_flags & V5_BIOMES) ? 1 : 0);
+                     (nw->cfg.sw_v5_flags & V5_BIOMES) ? 1 : 0,
+                     (nw->cfg.sw_v5_flags & V5_TOXIN) ? 1 : 0,
+                     (nw->cfg.sw_v5_flags & V5_SHOCKS) ? 1 : 0);
             send_response(fd, "200 OK", "application/json", resp, strlen(resp));
         } else {
             const char *err = "{\"ok\":false}";

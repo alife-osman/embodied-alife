@@ -260,6 +260,7 @@
       <span>MaxG <b id="hGen" class="c-vio">0</b></span>
       <span>Bodies <b id="hBodyH" class="c-warn">0</b></span>
       <span>|dE| <b id="hErr">0</b></span>
+      <span id="hShock" style="display:none;color:#ffd166;font-weight:700"></span>
     </div>
     <div id="cBadge">C Engine: <b id="hSpeed">0</b> st/s</div>
     <div id="zoomBadge">
@@ -317,6 +318,7 @@
         <option value="">(no snapshots)</option>
       </select>
       <button id="btnLoadSnap" class="ctrl" style="flex:0 0 auto;padding:5px 8px">Load</button>
+      <input type="file" id="wasmFileInput" accept=".emb" style="display:none" />
     </div>
     <div class="btn-row">
       <button class="ctrl spd-btn active" data-spf="2">2×</button>
@@ -332,6 +334,10 @@
     <div class="slider-row">
       <label>Nutrient Clouds Opacity</label><span class="val" id="vChemOp">30%</span>
       <input type="range" id="slChemOp" min="0" max="100" step="5" value="30" />
+    </div>
+    <div class="slider-row">
+      <label>Coral Reefs Opacity</label><span class="val" id="vReefOp">85%</span>
+      <input type="range" id="slReefOp" min="0" max="100" step="5" value="85" />
     </div>
   </div>
 
@@ -349,6 +355,8 @@
       <label class="sw-item"><span>Recomb</span><input type="checkbox" id="swRecomb" checked /></label>
       <label class="sw-item"><span>Stretch CPG</span><input type="checkbox" id="swStretch" /></label>
       <label class="sw-item"><span>Biomes</span><input type="checkbox" id="swBiomes" checked /></label>
+      <label class="sw-item"><span>Toxins</span><input type="checkbox" id="swToxin" checked /></label>
+      <label class="sw-item"><span>Shocks</span><input type="checkbox" id="swShocks" checked /></label>
       <label class="sw-item"><span>X1 Exploit</span><input type="checkbox" id="swX1" /></label>
       <label class="sw-item"><span>Vision Rays</span><input type="checkbox" id="swRays" checked /></label>
       <label class="sw-item"><span>Enzyme Colors</span><input type="checkbox" id="swGutCol" checked /></label>
@@ -380,6 +388,12 @@
       <button class="ctrl tool-btn" data-tool="feed">Feed</button>
       <button class="ctrl tool-btn" data-tool="pan">Pan</button>
     </div>
+    <div class="btn-row" style="margin-top:4px">
+      <button class="ctrl shock-btn" data-shock="1" title="Trigger Super-Storm (2.5x reversed Gyre currents)">⚡ Storm</button>
+      <button class="ctrl shock-btn" data-shock="2" title="Trigger Chemical Upwelling (shift inflow to C1/C2)">🌋 Upwell</button>
+      <button class="ctrl shock-btn" data-shock="3" title="Trigger Reef Bleaching & Relocation">🪸 Bleach</button>
+      <button class="ctrl shock-btn" data-shock="0" title="Clear active shock">Calm</button>
+    </div>
     <div class="legend">
       <span style="color:#2de39a">● Gut</span>
       <span style="color:#4dd0e1">● Muscle</span>
@@ -388,6 +402,7 @@
       <span style="color:#ffd166">● Armor</span>
       <span style="color:#b97cff">● Brain</span>
       <span style="color:#7ee8fa">● Fin</span>
+      <span style="color:#e84dff">● Toxin</span>
     </div>
     <div class="legend" style="margin-top:2px;font-size:9px;opacity:0.9">
       <span style="color:var(--muted)">Gut C:</span>
@@ -470,9 +485,9 @@
 
   let GRID_N = 128, W = 1280.0;
   const MAX_SENS = 11;
-  const CELL_GUT = 0, CELL_MUSCLE = 1, CELL_EYE = 2, CELL_JAW = 3, CELL_ARMOR = 4, CELL_BRAIN = 5, CELL_FIN = 6;
-  const CELL_COLORS = ['#2de39a', '#4dd0e1', '#eef7ff', '#ff5c7c', '#ffd166', '#b97cff', '#7ee8fa'];
-  const CELL_NAMES  = ['GUT', 'MUSCLE', 'EYE', 'JAW', 'ARMOR', 'BRAIN', 'FIN'];
+  const CELL_GUT = 0, CELL_MUSCLE = 1, CELL_EYE = 2, CELL_JAW = 3, CELL_ARMOR = 4, CELL_BRAIN = 5, CELL_FIN = 6, CELL_TOXIN = 7;
+  const CELL_COLORS = ['#2de39a', '#4dd0e1', '#eef7ff', '#ff5c7c', '#ffd166', '#b97cff', '#7ee8fa', '#e84dff'];
+  const CELL_NAMES  = ['GUT', 'MUSCLE', 'EYE', 'JAW', 'ARMOR', 'BRAIN', 'FIN', 'TOXIN'];
   // Distinct bioluminescent spectrum by GUT enzyme substrate C0..C6 (emerald -> lime -> tangerine -> coral -> magenta -> cobalt -> ruby!)
   const GUT_PALETTE = [
     { fill: '#2de39a', halo: 'rgba(45,227,154,0.22)',  core: '#d6fff0' }, // C0 (primary autotroph)
@@ -490,7 +505,7 @@
   function wrapDelta(d) { if (d > W * 0.5) return d - W; if (d < -W * 0.5) return d + W; return d; }
 
   const ui = {
-    spf: 2, chemOpacity: 0.30, predHistMode: 'diet', sparkMode: 'act',
+    spf: 2, chemOpacity: 0.30, reefOpacity: 0.85, predHistMode: 'diet', sparkMode: 'act',
     paused: false, showRays: true, gutColors: true, followSel: false, tool: 'inspect',
     orbitOn: true
   };
@@ -544,6 +559,15 @@
   chemCanvas.width = GRID_N; chemCanvas.height = GRID_N;
   const chemCtx = chemCanvas.getContext('2d');
   let chemImg = chemCtx.createImageData(GRID_N, GRID_N);
+  const reefCanvas = document.createElement('canvas');
+  reefCanvas.width = GRID_N; reefCanvas.height = GRID_N;
+  const reefCtx = reefCanvas.getContext('2d');
+  let reefImg = reefCtx.createImageData(GRID_N, GRID_N);
+  const toxinCanvas = document.createElement('canvas');
+  toxinCanvas.width = GRID_N; toxinCanvas.height = GRID_N;
+  const toxinCtx = toxinCanvas.getContext('2d');
+  let toxinImg = toxinCtx.createImageData(GRID_N, GRID_N);
+  let hasReefLayer = false, hasToxinLayer = false;
 
   const marineSnow = Array.from({ length: 180 }, () => ({
     x: Math.random() * 1280, y: Math.random() * 1280,
@@ -559,7 +583,11 @@
     const u8 = new Uint8Array(buf);
     let p = 0;
     const magic = dv.getUint32(p, true); p += 4;
-    if (magic !== 0x454D4232) return false;
+    if (magic !== 0x454D4234 && magic !== 0x454D4233 && magic !== 0x454D4232) return false;
+    const isEmb4 = (magic === 0x454D4234);
+    const isEmb3 = (magic === 0x454D4233);
+    hasReefLayer = isEmb4 || isEmb3;
+    hasToxinLayer = isEmb4;
 
     const newW = dv.getFloat32(p, true); p += 4;
     const newGN = dv.getInt32(p, true); p += 4;
@@ -569,6 +597,10 @@
       camX = W * 0.5; camY = W * 0.5;
       chemCanvas.width = GRID_N; chemCanvas.height = GRID_N;
       chemImg = chemCtx.createImageData(GRID_N, GRID_N);
+      reefCanvas.width = GRID_N; reefCanvas.height = GRID_N;
+      reefImg = reefCtx.createImageData(GRID_N, GRID_N);
+      toxinCanvas.width = GRID_N; toxinCanvas.height = GRID_N;
+      toxinImg = toxinCtx.createImageData(GRID_N, GRID_N);
     }
 
     state.stepCount = dv.getInt32(p, true); p += 4;
@@ -581,6 +613,9 @@
     state.stepMs    = dv.getFloat32(p, true); p += 4;
     state.stepsRun  = dv.getInt32(p, true); p += 4;
     const hasSel    = dv.getInt32(p, true); p += 4;
+    state.shockType  = isEmb4 ? dv.getInt32(p, true) : 0; if (isEmb4) p += 4;
+    state.shockTimer = isEmb4 ? dv.getInt32(p, true) : 0; if (isEmb4) p += 4;
+    state.shockParam = isEmb4 ? dv.getInt32(p, true) : 0; if (isEmb4) p += 4;
 
     state.islands = [];
     for (let i = 0; i < nIslands; i++) {
@@ -592,13 +627,57 @@
       state.islands.push([ix, iy, istate]);
     }
 
-    // 1. Pre-tonemapped 64x64 RGB chemistry
+    // 1. Pre-tonemapped gn x gn RGB chemistry (+ separate reef matrix byte in EMB3/4 + toxin byte in EMB4)
     const imgD = chemImg.data;
-    for (let i = 0; i < GRID_N * GRID_N; i++) {
-      imgD[i * 4 + 0] = u8[p++];
-      imgD[i * 4 + 1] = u8[p++];
-      imgD[i * 4 + 2] = u8[p++];
-      imgD[i * 4 + 3] = 255;
+    const reefD = reefImg.data;
+    const toxD = toxinImg.data;
+    const nTiles = GRID_N * GRID_N;
+    if (isEmb4 || isEmb3) {
+      for (let i = 0; i < nTiles; i++) {
+        imgD[i * 4 + 0] = u8[p++];
+        imgD[i * 4 + 1] = u8[p++];
+        imgD[i * 4 + 2] = u8[p++];
+        imgD[i * 4 + 3] = 255;
+        const mat = u8[p++];
+        if (mat > 0) {
+          if (mat < 6) {
+            const gmat = 1.0 - Math.exp(-mat * 0.28);
+            reefD[i * 4 + 0] = 190;
+            reefD[i * 4 + 1] = 136;
+            reefD[i * 4 + 2] = 64;
+            reefD[i * 4 + 3] = Math.round(255 * (0.18 + 0.34 * gmat));
+          } else {
+            const gcor = Math.min(1.0, (mat - 5) / 10.0);
+            reefD[i * 4 + 0] = Math.round(218 + 34 * gcor);
+            reefD[i * 4 + 1] = Math.round(142 + 44 * gcor);
+            reefD[i * 4 + 2] = Math.round(72  + 48 * gcor);
+            reefD[i * 4 + 3] = Math.round(255 * (0.58 + 0.38 * gcor));
+          }
+        } else {
+          reefD[i * 4 + 3] = 0;
+        }
+        if (isEmb4) {
+          const tx = u8[p++];
+          if (tx > 0) {
+            const gt = 1.0 - Math.exp(-tx * 0.32);
+            toxD[i * 4 + 0] = 236;
+            toxD[i * 4 + 1] = 64;
+            toxD[i * 4 + 2] = 255;
+            toxD[i * 4 + 3] = Math.round(255 * (0.20 + 0.55 * gt));
+          } else {
+            toxD[i * 4 + 3] = 0;
+          }
+        }
+      }
+      reefCtx.putImageData(reefImg, 0, 0);
+      if (isEmb4) toxinCtx.putImageData(toxinImg, 0, 0);
+    } else {
+      for (let i = 0; i < nTiles; i++) {
+        imgD[i * 4 + 0] = u8[p++];
+        imgD[i * 4 + 1] = u8[p++];
+        imgD[i * 4 + 2] = u8[p++];
+        imgD[i * 4 + 3] = 255;
+      }
     }
     chemCtx.putImageData(chemImg, 0, 0);
 
@@ -925,6 +1004,15 @@
         gCtx.closePath();
         gCtx.fillStyle = `rgba(126,232,250,${(0.36 + 0.045 * fStiff).toFixed(2)})`; gCtx.fill();
         gCtx.strokeStyle = `rgba(220,250,255,${(0.55 + 0.05 * fStiff).toFixed(2)})`; gCtx.lineWidth = Math.max(0.7, 0.95 * sc * 0.65); gCtx.stroke();
+      } else if (c.type === CELL_TOXIN) {
+        const pulse = 1.0 + 0.28 * Math.abs(c.lastAct);
+        gCtx.fillStyle = `rgba(232,77,255,${(0.24 + 0.26 * Math.abs(c.lastAct)).toFixed(2)})`;
+        gCtx.beginPath(); gCtx.arc(cx, cy, rad * 1.48 * pulse, 0, Math.PI * 2); gCtx.fill();
+        gCtx.fillStyle = '#e84dff';
+        gCtx.beginPath(); gCtx.arc(cx, cy, rad * 0.85 * pulse, 0, Math.PI * 2); gCtx.fill();
+        gCtx.strokeStyle = '#ffd6ff'; gCtx.lineWidth = Math.max(0.7, 1.0 * sc * 0.6); gCtx.stroke();
+        gCtx.fillStyle = '#fff0ff';
+        gCtx.beginPath(); gCtx.arc(cx, cy, rad * 0.34, 0, Math.PI * 2); gCtx.fill();
       } else {
         const pulse = 1.0 + 0.16 * Math.abs(c.lastAct);
         const gp = (c.type === CELL_GUT && useGutColors) ? GUT_PALETTE[c.paramA & 7] : null;
@@ -1008,6 +1096,39 @@
         }
       }
       ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    if (hasReefLayer && ui.reefOpacity > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = ui.reefOpacity;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      for (let ty = -1; ty <= 1; ty++) {
+        for (let tx = -1; tx <= 1; tx++) {
+          const sx = cw * 0.5 + (-camX + tx * W) * scale;
+          const sy = ch * 0.5 + (-camY + ty * W) * scale;
+          const sw = W * scale;
+          if (sx + sw < 0 || sx > cw || sy + sw < 0 || sy > ch) continue;
+          ctx.drawImage(reefCanvas, sx, sy, sw, sw);
+        }
+      }
+      ctx.restore();
+    }
+
+    if (hasToxinLayer) {
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      for (let ty = -1; ty <= 1; ty++) {
+        for (let tx = -1; tx <= 1; tx++) {
+          const sx = cw * 0.5 + (-camX + tx * W) * scale;
+          const sy = ch * 0.5 + (-camY + ty * W) * scale;
+          const sw = W * scale;
+          if (sx + sw < 0 || sx > cw || sy + sw < 0 || sy > ch) continue;
+          ctx.drawImage(toxinCanvas, sx, sy, sw, sw);
+        }
+      }
       ctx.restore();
     }
 
@@ -1115,13 +1236,13 @@
       bctx.strokeStyle = '#d4e6f8'; bctx.lineWidth = 0.7; bctx.stroke();
       if (lbl) { bctx.fillStyle = '#8aa0ba'; bctx.font = '8px monospace'; bctx.fillText(lbl, alignLeft ? 3 : p[0] + 6, p[1] + 3); }
     };
-    const sLbls = ['c∇','cΣ','eL','eR','tL','tR','En','Pn','1','Rf','dΣ'];
+    const sLbls = ['Tx','cΣ','eL','eR','tL','tR','En','Pn','1','Rf','dΣ'];
     const oLbls = ['H0','H1','Fn','Jw'];
     for (let i = 0; i < MAX_SENS; i++) drawNode(sPos[i], clamp(br.sens[i], -1, 1), sLbls[i], true);
     for (let i = 0; i < H; i++)        drawNode(hPos[i], clamp(br.h[i], -1, 1), null, false);
     for (let i = 0; i < 4; i++)        drawNode(oPos[i], clamp(br.out[i], -1, 1), oLbls[i], false);
 
-    const counts = [0,0,0,0,0,0,0], enzs = [], jaws = [];
+    const counts = [0,0,0,0,0,0,0,0], enzs = [], jaws = [];
     let totArmor = 0;
     for (const c of sel.cells) {
       counts[c.type]++;
@@ -1171,6 +1292,16 @@
     document.getElementById('hBodyH').textContent = bSet.size;
     document.getElementById('hErr').textContent = state.relErr.toExponential(0);
     document.getElementById('hSpeed').textContent = ui.paused ? 'PAUSED' : Math.round(emaStPerSec).toLocaleString();
+    const hShock = document.getElementById('hShock');
+    if (state.shockType > 0 && state.shockTimer > 0) {
+      const sTxt = state.shockType === 1 ? '⚡ SUPER-STORM'
+                 : state.shockType === 2 ? `🌋 UPWELL C${state.shockParam === 2 ? 2 : 1}`
+                 : `🪸 BLEACH Q${(state.shockParam & 3) + 1}`;
+      hShock.textContent = `${sTxt} (${(state.shockTimer / 1000).toFixed(1)}k)`;
+      hShock.style.display = 'inline';
+    } else {
+      hShock.style.display = 'none';
+    }
 
     const nPrey = state.alive - nPred;
     history.push({ alive: state.alive, swim: swimPct, bodyH: bSet.size, metH: mSet.size, pred: predPct });
@@ -1186,7 +1317,7 @@
       const tot = src.length || 1;
       const map = {};
       for (const o of src) {
-        const cnts = [0,0,0,0,0,0,0];
+        const cnts = [0,0,0,0,0,0,0,0];
         for (const c of o.cells) cnts[c.type]++;
         const sig = cnts.map((v, idx) => v > 0 ? `${v}${CELL_NAMES[idx][0]}` : '').filter(Boolean).join('');
         if (!sig) continue;
@@ -1368,6 +1499,7 @@
         h = (h >>> 0) % 1000;
         let hue, sat = 76, lit = 56;
         if (sig.includes('J'))      { hue = 342 + (h % 36); sat = 84; lit = 58; }
+        else if (sig.includes('T')) { hue = 292 + (h % 26); sat = 88; lit = 62; }
         else if (sig.includes('A')) { hue = 36 + (h % 26);  sat = 86; lit = 56; }
         else if (sig.includes('B')) { hue = 258 + (h % 44); sat = 78; lit = 64; }
         else if (sig.includes('E')) { hue = 192 + (h % 28); sat = 86; lit = 60; }
@@ -1554,7 +1686,7 @@
       const fakeOrg = { ...o, heading: 0, cells: o.cells.map((c, k) => ({ ...c, x: W * 0.5 + rel[k][0] - cxM, y: W * 0.5 + rel[k][1] - cyM })) };
       tctx.lineCap = 'round'; tctx.lineJoin = 'round';
       drawOrganismBody(tctx, fakeOrg, (wx, wy) => [cv.width * 0.5 + wrapDelta(wx - W * 0.5) * sc, cv.height * 0.5 + wrapDelta(wy - W * 0.5) * sc], sc, false, false, true);
-      const counts = [0,0,0,0,0,0,0];
+      const counts = [0,0,0,0,0,0,0,0];
       for (const c of o.cells) counts[c.type]++;
       const comp = counts.map((v, i) => v > 0 ? `${v}${CELL_NAMES[i][0]}` : '').filter(Boolean).join(' ');
       const pf = predFactorOf(o, ui.predHistMode);
@@ -1564,9 +1696,67 @@
   }
 
   // =========================================================================
-  // Server Sync & UI Controls
+  // Server Sync & Optional Standalone WebAssembly Transport Shim
   // =========================================================================
+  const IS_WASM = !!window.EMBODIED_WASM;
+  let wasmMod = null;
+  let wasmInitPromise = null;
+  const ECO_MAP = { E0: 0, E0m: 1, E1: 2, E2: 3 };
+
+  function initWasmIfNeeded() {
+    if (!IS_WASM) return Promise.resolve(null);
+    if (wasmInitPromise) return wasmInitPromise;
+    document.getElementById('cBadge').innerHTML = 'WASM -O3: <b id="hSpeed">Loading…</b> st/s';
+    document.getElementById('hint').textContent = 'Running native C11 compiled to WebAssembly in your browser · Save/Load exports native .emb snapshots!';
+    const liveDot = document.querySelector('.live-dot');
+    if (liveDot) liveDot.textContent = 'WASM -O3';
+    const snapSel = document.getElementById('snapSelect');
+    if (snapSel) snapSel.style.display = 'none';
+    wasmInitPromise = window.createEmbodiedModule().then(M => {
+      wasmMod = M;
+      const urlSeed = new URLSearchParams(window.location.search).get('seed');
+      const sNum = urlSeed ? (parseInt(urlSeed.replace(/[^0-9]/g, ''), 10) >>> 0) : 0;
+      M._wasm_init(3, 0, 2, 2, sNum);
+      const actualSeed = M._wasm_seed() >>> 0;
+      const seedEl = document.getElementById('seedInput');
+      if (seedEl) seedEl.value = String(actualSeed);
+      needsRefresh = true;
+      return M;
+    });
+    return wasmInitPromise;
+  }
+
+  function applyLoadedMeta(d) {
+    history = []; lvHistory = []; lastLvStep = -1000;
+    cladeHistory = []; lastCladeStep = -1000; cladeBucket = 250; cladeHoverIdx = -1;
+    cladeTotals.clear(); cladeFirstSeen.clear();
+    prevOrgPos.clear(); prevKillsCount = -1; killFx.length = 0;
+    trails.clear(); selectedId = -1; lastStep = d.step || 0;
+    if (typeof d.seed === 'number')   document.getElementById('seedInput').value = String(d.seed);
+    if (typeof d.scale === 'number')  document.getElementById('scaleSelect').value = String(d.scale);
+    if (typeof d.inflow === 'number') document.getElementById('inflowSelect').value = String(d.inflow);
+    if (typeof d.alpha === 'number')  { document.getElementById('slAlpha').value = d.alpha.toFixed(2); document.getElementById('vAlpha').textContent = d.alpha.toFixed(2); }
+    if (typeof d.mu === 'number')     { document.getElementById('slMu').value = d.mu.toFixed(3); document.getElementById('vMu').textContent = d.mu.toFixed(3); }
+    if (typeof d.a2 === 'number')     document.getElementById('swA2').checked = !!d.a2;
+    if (typeof d.b1 === 'number')     document.getElementById('swB1').checked = !!d.b1;
+    if (typeof d.b2 === 'number')     document.getElementById('swB2').checked = !!d.b2;
+    if (typeof d.b3 === 'number')     document.getElementById('swB3').checked = !!d.b3;
+    if (typeof d.gated === 'number')   document.getElementById('swGated').checked = !!d.gated;
+    if (typeof d.niche === 'number')   document.getElementById('swNiche').checked = !!d.niche;
+    if (typeof d.recomb === 'number')  document.getElementById('swRecomb').checked = !!d.recomb;
+    if (typeof d.stretch === 'number') document.getElementById('swStretch').checked = !!d.stretch;
+    if (typeof d.biomes === 'number')  document.getElementById('swBiomes').checked = !!d.biomes;
+    if (typeof d.toxin === 'number')   document.getElementById('swToxin').checked = !!d.toxin;
+    if (typeof d.shocks === 'number')  document.getElementById('swShocks').checked = !!d.shocks;
+    needsRefresh = true;
+  }
+
   function sendConfig(params) {
+    if (IS_WASM) {
+      if (!wasmMod) return;
+      for (const [k, v] of Object.entries(params)) wasmMod.ccall('wasm_config', null, ['string', 'number'], [k, +v]);
+      return;
+    }
     const qs = new URLSearchParams(params).toString();
     fetch('/api/config?' + qs).catch(() => {});
   }
@@ -1589,6 +1779,17 @@
     document.getElementById('swB2').checked = isOrb;
     document.getElementById('swB3').checked = isOrb;
     document.getElementById('swOrbit').checked = isOrb;
+    if (IS_WASM) {
+      if (!wasmMod) return;
+      const sNum = rawSeed ? (parseInt(rawSeed, 10) >>> 0) : 0;
+      wasmMod._wasm_init(ECO_MAP[eco] ?? 3, founder === 'seeded' ? 1 : 0, +scale, +inflow, sNum);
+      const mu = (+scale >= 2) ? 0.020 : 0.060;
+      document.getElementById('slMu').value = mu.toFixed(3);
+      document.getElementById('vMu').textContent = mu.toFixed(3);
+      if (seedEl) seedEl.value = String(wasmMod._wasm_seed() >>> 0);
+      needsRefresh = true;
+      return;
+    }
     fetch(`/api/reset?eco=${eco}&founder=${founder}&scale=${scale}&inflow=${inflow}${seedQ}`)
       .then(r => r.json())
       .then(d => {
@@ -1607,12 +1808,15 @@
   document.getElementById('inflowSelect').addEventListener('change', () => sendReset(false));
   document.getElementById('btnReset').addEventListener('click', () => sendReset(false));
   document.getElementById('btnReplaySeed').addEventListener('click', () => sendReset(true));
-  fetch('/api/info').then(r => r.json()).then(d => {
-    const seedEl = document.getElementById('seedInput');
-    if (d && typeof d.seed === 'number' && seedEl) seedEl.value = String(d.seed);
-  }).catch(() => {});
+  if (!IS_WASM) {
+    fetch('/api/info').then(r => r.json()).then(d => {
+      const seedEl = document.getElementById('seedInput');
+      if (d && typeof d.seed === 'number' && seedEl) seedEl.value = String(d.seed);
+    }).catch(() => {});
+  }
 
   function refreshSnapshots(selectName) {
+    if (IS_WASM) return;
     fetch('/api/snapshots').then(r => r.json()).then(d => {
       const sel = document.getElementById('snapSelect');
       const prev = selectName || sel.value;
@@ -1625,6 +1829,19 @@
   }
   document.getElementById('btnSaveSnap').addEventListener('click', () => {
     const defName = `snap_t${Math.round(state.stepCount / 1000)}k`;
+    if (IS_WASM) {
+      if (!wasmMod) return;
+      const ok = wasmMod.ccall('wasm_save_file', 'number', ['string'], ['/tmp/snap.emb']);
+      if (!ok) { alert('Save failed.'); return; }
+      const bytes = wasmMod.FS.readFile('/tmp/snap.emb');
+      const blob = new Blob([bytes], { type: 'application/octet-stream' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = defName + '.emb';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      return;
+    }
     const name = prompt('Save world snapshot as (.emb):', defName);
     if (!name) return;
     fetch('/api/save?name=' + encodeURIComponent(name)).then(r => r.json()).then(d => {
@@ -1632,31 +1849,26 @@
       else alert('Save failed.');
     }).catch(() => {});
   });
+  const wasmFileInput = document.getElementById('wasmFileInput');
+  wasmFileInput.addEventListener('change', e => {
+    const file = e.target.files && e.target.files[0];
+    if (!file || !wasmMod) return;
+    file.arrayBuffer().then(ab => {
+      wasmMod.FS.writeFile('/tmp/load.emb', new Uint8Array(ab));
+      const raw = wasmMod.ccall('wasm_load_file', 'string', ['string'], ['/tmp/load.emb']);
+      const d = JSON.parse(raw);
+      if (!d || !d.ok) { alert('Invalid or incompatible .emb snapshot.'); return; }
+      applyLoadedMeta(d);
+    }).catch(() => alert('Load failed.'));
+    e.target.value = '';
+  });
   document.getElementById('btnLoadSnap').addEventListener('click', () => {
+    if (IS_WASM) { wasmFileInput.click(); return; }
     const name = document.getElementById('snapSelect').value;
     if (!name) return;
     fetch('/api/load?name=' + encodeURIComponent(name)).then(r => r.json()).then(d => {
       if (!d || !d.ok) { alert('Load failed.'); return; }
-      history = []; lvHistory = []; lastLvStep = -1000;
-      cladeHistory = []; lastCladeStep = -1000; cladeBucket = 250; cladeHoverIdx = -1;
-      cladeTotals.clear(); cladeFirstSeen.clear();
-      prevOrgPos.clear(); prevKillsCount = -1; killFx.length = 0;
-      trails.clear(); selectedId = -1; lastStep = d.step || 0;
-      if (typeof d.seed === 'number')   document.getElementById('seedInput').value = String(d.seed);
-      if (typeof d.scale === 'number')  document.getElementById('scaleSelect').value = String(d.scale);
-      if (typeof d.inflow === 'number') document.getElementById('inflowSelect').value = String(d.inflow);
-      if (typeof d.alpha === 'number')  { document.getElementById('slAlpha').value = d.alpha.toFixed(2); document.getElementById('vAlpha').textContent = d.alpha.toFixed(2); }
-      if (typeof d.mu === 'number')     { document.getElementById('slMu').value = d.mu.toFixed(3); document.getElementById('vMu').textContent = d.mu.toFixed(3); }
-      if (typeof d.a2 === 'number')     document.getElementById('swA2').checked = !!d.a2;
-      if (typeof d.b1 === 'number')     document.getElementById('swB1').checked = !!d.b1;
-      if (typeof d.b2 === 'number')     document.getElementById('swB2').checked = !!d.b2;
-      if (typeof d.b3 === 'number')     document.getElementById('swB3').checked = !!d.b3;
-      if (typeof d.gated === 'number')   document.getElementById('swGated').checked = !!d.gated;
-      if (typeof d.niche === 'number')   document.getElementById('swNiche').checked = !!d.niche;
-      if (typeof d.recomb === 'number')  document.getElementById('swRecomb').checked = !!d.recomb;
-      if (typeof d.stretch === 'number') document.getElementById('swStretch').checked = !!d.stretch;
-      if (typeof d.biomes === 'number')  document.getElementById('swBiomes').checked = !!d.biomes;
-      needsRefresh = true;
+      applyLoadedMeta(d);
     }).catch(() => {});
   });
   document.getElementById('snapSelect').addEventListener('focus', () => refreshSnapshots());
@@ -1684,6 +1896,7 @@
   document.querySelectorAll('.spd-btn').forEach(b => b.addEventListener('click', () => setSpf(+b.dataset.spf)));
   document.getElementById('slSpf').addEventListener('input', e => setSpf(+e.target.value));
   document.getElementById('slChemOp').addEventListener('input', e => { ui.chemOpacity = (+e.target.value) / 100; document.getElementById('vChemOp').textContent = e.target.value + '%'; });
+  document.getElementById('slReefOp').addEventListener('input', e => { ui.reefOpacity = (+e.target.value) / 100; document.getElementById('vReefOp').textContent = e.target.value + '%'; });
 
   document.getElementById('swA2').addEventListener('change', e => sendConfig({ a2: e.target.checked ? 1 : 0 }));
   document.getElementById('swB1').addEventListener('change', e => sendConfig({ b1: e.target.checked ? 1 : 0 }));
@@ -1696,6 +1909,17 @@
   document.getElementById('swRecomb').addEventListener('change', e => sendConfig({ recomb: e.target.checked ? 1 : 0 }));
   document.getElementById('swStretch').addEventListener('change', e => sendConfig({ stretch: e.target.checked ? 1 : 0 }));
   document.getElementById('swBiomes').addEventListener('change', e => sendConfig({ biomes: e.target.checked ? 1 : 0 }));
+  document.getElementById('swToxin').addEventListener('change', e => sendConfig({ toxin: e.target.checked ? 1 : 0 }));
+  document.getElementById('swShocks').addEventListener('change', e => sendConfig({ shocks: e.target.checked ? 1 : 0 }));
+  document.querySelectorAll('.shock-btn').forEach(b => b.addEventListener('click', () => {
+    const t = +b.dataset.shock;
+    if (t > 0) document.getElementById('swShocks').checked = true;
+    if (IS_WASM) {
+      if (wasmMod) { wasmMod._wasm_shock(t, 0); needsRefresh = true; }
+      return;
+    }
+    fetch('/api/shock?type=' + t).then(() => { needsRefresh = true; }).catch(() => {});
+  }));
   document.getElementById('swX1').addEventListener('change', e => sendConfig({ x1: e.target.checked ? 1 : 0 }));
   document.getElementById('swRays').addEventListener('change', e => { ui.showRays = e.target.checked; renderWorld(); });
   document.getElementById('swGutCol').addEventListener('change', e => { ui.gutColors = e.target.checked; renderWorld(); });
@@ -1770,17 +1994,29 @@
       needsRefresh = true;
       updateSpeciesHighlight();
     } else if (ui.tool === 'grazer' || ui.tool === 'pred') {
-      fetch(`/api/action?tool=${ui.tool}&x=${wx.toFixed(1)}&y=${wy.toFixed(1)}`).then(r => r.json()).then(d => { if (d.id > 0) selectedId = d.id; needsRefresh = true; }).catch(() => {});
+      if (IS_WASM) {
+        if (wasmMod) { const id = wasmMod.ccall('wasm_action', 'number', ['string', 'number', 'number'], [ui.tool, wx, wy]); if (id > 0) selectedId = id; needsRefresh = true; }
+      } else {
+        fetch(`/api/action?tool=${ui.tool}&x=${wx.toFixed(1)}&y=${wy.toFixed(1)}`).then(r => r.json()).then(d => { if (d.id > 0) selectedId = d.id; needsRefresh = true; }).catch(() => {});
+      }
     } else if (ui.tool === 'feed') {
       dragging = true;
-      fetch(`/api/action?tool=feed&x=${wx.toFixed(1)}&y=${wy.toFixed(1)}`).then(() => { needsRefresh = true; }).catch(() => {});
+      if (IS_WASM) {
+        if (wasmMod) { wasmMod.ccall('wasm_action', 'number', ['string', 'number', 'number'], ['feed', wx, wy]); needsRefresh = true; }
+      } else {
+        fetch(`/api/action?tool=feed&x=${wx.toFixed(1)}&y=${wy.toFixed(1)}`).then(() => { needsRefresh = true; }).catch(() => {});
+      }
     }
   });
   canvas.addEventListener('pointermove', e => {
     if (!dragging) return;
     if (ui.tool === 'feed' && !e.shiftKey) {
       const [wx, wy] = clientToWorld(e.clientX, e.clientY);
-      fetch(`/api/action?tool=feed&x=${wx.toFixed(1)}&y=${wy.toFixed(1)}`).catch(() => {});
+      if (IS_WASM) {
+        if (wasmMod) wasmMod.ccall('wasm_action', 'number', ['string', 'number', 'number'], ['feed', wx, wy]);
+      } else {
+        fetch(`/api/action?tool=feed&x=${wx.toFixed(1)}&y=${wy.toFixed(1)}`).catch(() => {});
+      }
       return;
     }
     const r = canvas.getBoundingClientRect();
@@ -1792,9 +2028,10 @@
   canvas.addEventListener('wheel', e => { e.preventDefault(); camZoom = clamp(camZoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15), 1, 16); updateZoomLabel(); }, { passive: false });
 
   // =========================================================================
-  // High-Speed Native C Frame Pump (zero unnecessary polling when paused!)
+  // High-Speed Native C / WebAssembly Frame Pump
   // =========================================================================
   let tick = 0, inFlight = false, needsRefresh = true;
+  if (IS_WASM) initWasmIfNeeded();
   async function pump() {
     if (!inFlight) {
       if (!ui.paused || needsRefresh) {
@@ -1803,15 +2040,25 @@
         needsRefresh = false;
         try {
           const steps = ui.paused ? 0 : ui.spf;
-          const resp = await fetch(`/api/frame?steps=${steps}&sel=${selectedId}`);
-          if (resp.ok) {
-            const buf = await resp.arrayBuffer();
+          if (IS_WASM) {
+            if (!wasmMod) { inFlight = false; needsRefresh = true; requestAnimationFrame(pump); return; }
+            const len = wasmMod._wasm_step_frame(steps, selectedId);
+            const ptr = wasmMod._wasm_frame_ptr();
+            const buf = wasmMod.HEAPU8.buffer.slice(ptr, ptr + len);
             decodeFrame(buf);
             renderWorld();
             if (doRefresh || ++tick % 12 === 0) updateDashboard();
+          } else {
+            const resp = await fetch(`/api/frame?steps=${steps}&sel=${selectedId}`);
+            if (resp.ok) {
+              const buf = await resp.arrayBuffer();
+              decodeFrame(buf);
+              renderWorld();
+              if (doRefresh || ++tick % 12 === 0) updateDashboard();
+            }
           }
         } catch (err) {
-          document.getElementById('hSpeed').textContent = 'DISCONNECTED';
+          document.getElementById('hSpeed').textContent = IS_WASM ? 'WASM ERR' : 'DISCONNECTED';
         }
         inFlight = false;
       } else {

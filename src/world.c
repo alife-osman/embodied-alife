@@ -94,7 +94,7 @@ WorldConfig world_default_config(EcologyMode eco, unsigned int seed) {
     c.sw_inflow_mode   = 0;
     c.sw_gated_eyes    = true;
     c.sw_niche_struct  = true;
-    c.sw_v5_flags      = V5_RECOMB | V5_BIOMES;
+    c.sw_v5_flags      = V5_RECOMB | V5_BIOMES | V5_TOXIN | V5_SHOCKS;
 
     c.inflow_rho       = 1;
     c.inflow_interval  = (eco >= ECO_E1) ? 32 : 44;
@@ -274,6 +274,7 @@ static inline double cell_type_mass_val(int8_t type, uint8_t param_a) {
     }
     if (type == CELL_EYE)   return 0.22;
     if (type == CELL_BRAIN) return 0.25;
+    if (type == CELL_TOXIN) return 0.30;
     return 1.0;
 }
 
@@ -330,7 +331,10 @@ static bool org_grow_next_cell(World *w, int oi, bool free_growth) {
         int sp = (bn->param_a < 1) ? 4 : (bn->param_a > 8 ? 8 : (int)bn->param_a);
         c->radius = 2.4f + 0.24f * (float)sp; // 2.64 (finlet) .. 4.32 (wide fluke)
     } else {
-        c->radius = (bn->type == CELL_ARMOR) ? 4.4f : (bn->type == CELL_EYE ? 2.4f : (bn->type == CELL_BRAIN ? 2.8f : 4.0f));
+        c->radius = (bn->type == CELL_ARMOR) ? 4.4f
+                  : (bn->type == CELL_EYE)   ? 2.4f
+                  : (bn->type == CELL_BRAIN) ? 2.8f
+                  : (bn->type == CELL_TOXIN) ? 2.8f : 4.0f;
     }
     c->mass    = (float)cell_type_mass_val(bn->type, bn->param_a);
 
@@ -406,9 +410,9 @@ static bool org_grow_next_cell(World *w, int oi, bool free_growth) {
                         // Sensory EYE, neural BRAIN, and passive keel FIN cells never hijack active muscle hinges (hm = -1).
                         // Furthermore, EYE/BRAIN mounts stay soft (k=12) so brain cells can never form rigid tail-splint keels,
                         // whereas dedicated CELL_FIN cartilage keeps stiff stabilizing keel mounting (k=120)!
-                        bool has_soft_organ = (gp->type == CELL_EYE || gp->type == CELL_BRAIN ||
-                                               pcell->type == CELL_EYE || pcell->type == CELL_BRAIN ||
-                                               c->type == CELL_EYE || c->type == CELL_BRAIN);
+                        bool has_soft_organ = (gp->type == CELL_EYE || gp->type == CELL_BRAIN || gp->type == CELL_TOXIN ||
+                                               pcell->type == CELL_EYE || pcell->type == CELL_BRAIN || pcell->type == CELL_TOXIN ||
+                                               c->type == CELL_EYE || c->type == CELL_BRAIN || c->type == CELL_TOXIN);
                         bool has_fin = (gp->type == CELL_FIN || pcell->type == CELL_FIN || c->type == CELL_FIN);
                         if (!has_soft_organ && !has_fin) {
                             if (pcell->type == CELL_MUSCLE) hm = pcell->param_a % MAX_OUTS;
@@ -575,11 +579,14 @@ static void apply_patch_inflow(World *w, bool record_ledger) {
     float drift = w->cfg.moving_patches ? (float)(w->step_count / 100) : 0.0f;
     int chem_idx = (w->cfg.moving_patches && ((w->step_count / 2000) & 1)) ? 1 : 0;
     int64_t rho = w->cfg.inflow_rho;
-    int64_t pot = CHEM_POT[chem_idx];
 
     // Open-Ocean Dispersed Modes (LMW F2 P3):
     //   mode 1 = Pure Uniform sparse phytoplankton rain
     //   mode 2 = Many Small Faint Ephemeral Wisps (3x3 faint drifting puffs -> zero dogpiles + crisp chemotaxis/eye gradients!)
+    bool shock_upwell = (record_ledger && (w->cfg.sw_v5_flags & V5_SHOCKS) && w->shock_type == SHOCK_UPWELLING);
+    bool shock_bleach = (record_ledger && (w->cfg.sw_v5_flags & V5_SHOCKS) && w->shock_type == SHOCK_BLEACH);
+    int upwell_chem = (w->shock_param == 2) ? 2 : 1;
+    int bleach_q = w->shock_param & 3;
     if (w->cfg.sw_inflow_mode == 1) {
         int n_tiles = gn * gn;
         if (record_ledger) {
@@ -587,9 +594,10 @@ static void apply_patch_inflow(World *w, bool record_ledger) {
             int n_drops = (tiles_per_side * tiles_per_side) * 54 * (int)rho;
             for (int d = 0; d < n_drops; d++) {
                 int gidx = (int)(xorshift32(&w->rng) % (uint32_t)n_tiles);
-                w->chem[chem_idx][gidx] += 1;
+                int ck = (shock_upwell && (d & 3) != 0) ? upwell_chem : chem_idx;
+                w->chem[ck][gidx] += 1;
+                w->ledger.I += (double)CHEM_POT[ck];
             }
-            w->ledger.I += (double)((int64_t)n_drops * pot);
         } else {
             for (int i = 0; i < n_tiles; i++) {
                 w->chem[chem_idx][i] += rho;
@@ -615,12 +623,19 @@ static void apply_patch_inflow(World *w, bool record_ledger) {
                 int by = (wy_i * spacing + spacing / 2 - 2 + (int)lround(w_orb_r * sin(orb_w + slot))) & gmask;
                 int wsize = 4;
                 int64_t wrho = is_cradle ? rho : (rho * 2);
+                int used_chem = (shock_upwell && !is_cradle) ? upwell_chem : chem_idx;
+                int64_t used_pot = CHEM_POT[used_chem];
+                if (shock_bleach && !is_cradle) {
+                    int wq = ((wx_i >= side_w / 2) ? 1 : 0) | ((wy_i >= side_w / 2) ? 2 : 0);
+                    if (wq == bleach_q)            wrho = rho;
+                    else if (wq == (bleach_q ^ 3)) wrho = rho * 3;
+                }
                 for (int dy = 0; dy < wsize; dy++) {
                     int gy = (by + dy) & gmask;
                     for (int dx = 0; dx < wsize; dx++) {
                         int gx = (bx + dx) & gmask;
-                        w->chem[chem_idx][gy * gn + gx] += wrho;
-                        if (record_ledger) w->ledger.I += (double)(wrho * pot);
+                        w->chem[used_chem][gy * gn + gx] += wrho;
+                        if (record_ledger) w->ledger.I += (double)(wrho * used_pot);
                     }
                 }
             }
@@ -660,12 +675,14 @@ static void apply_patch_inflow(World *w, bool record_ledger) {
                     island_rho = rho * 2;
                 }
             }
+            int used_chem = (shock_upwell && (p_idx != 0)) ? upwell_chem : chem_idx;
+            int64_t used_pot = CHEM_POT[used_chem];
             for (int dy = 0; dy < psize; dy++) {
                 int gy = (by + dy + oy) & gmask;
                 for (int dx = 0; dx < psize; dx++) {
                     int gx = (bx + dx + ox) & gmask;
-                    w->chem[chem_idx][gy * gn + gx] += island_rho;
-                    if (record_ledger) w->ledger.I += (double)(island_rho * pot);
+                    w->chem[used_chem][gy * gn + gx] += island_rho;
+                    if (record_ledger) w->ledger.I += (double)(island_rho * used_pot);
                 }
             }
             p_idx++;
@@ -700,7 +717,12 @@ World *world_create(const WorldConfig *cfg) {
     for (int i = 0; i < n_tiles; i++) w->chem[0][i] += 1;
     memcpy(w->chem_clamp_ref, w->chem, sizeof(w->chem));
 
-    w->ledger.initial_energy = world_energy_chem(w) + world_energy_orgs(w);
+    w->ledger.initial_energy = world_energy_chem(w) + world_energy_matrix(w) + world_energy_toxin(w) + world_energy_orgs(w);
+    w->shock_type = SHOCK_NONE;
+    w->shock_timer = 0;
+    w->next_shock_step = 80000 + (int)(splitmix64((uint64_t)w->cfg.seed ^ 0x5A0CULL) % 80000ULL);
+    w->shock_param = 0;
+    w->total_shocks = 0;
     return w;
 }
 
@@ -819,6 +841,41 @@ double world_energy_matrix(const World *w) {
     return (double)sum * (double)MATRIX_POT;
 }
 
+double world_energy_toxin(const World *w) {
+    int64_t sum = 0;
+    int n_tiles = w->grid_n * w->grid_n;
+    for (int i = 0; i < n_tiles; i++) sum += w->toxin[i];
+    return (double)sum * (double)TOXIN_POT;
+}
+
+static inline bool org_is_toxin_immune(const World *w, const Organism *o, uint8_t ttag) {
+    if (__builtin_popcount((unsigned int)(o->g.surface_tag ^ ttag)) <= 2) return true;
+    for (int k = 0; k < o->n_cells; k++) {
+        const PhysCell *c = &w->cells[o->cell_ids[k]];
+        if (c->type == CELL_TOXIN && __builtin_popcount((unsigned int)(c->param_a ^ ttag)) <= 2) return true;
+    }
+    return false;
+}
+
+void world_trigger_shock(World *w, int shock_type, int duration) {
+    if (!w) return;
+    if (shock_type < SHOCK_NONE || shock_type > SHOCK_BLEACH) shock_type = SHOCK_NONE;
+    w->shock_type = shock_type;
+    if (shock_type == SHOCK_NONE) {
+        w->shock_timer = 0;
+        return;
+    }
+    w->shock_timer = (duration > 0) ? duration : (18000 + (int)(xorshift32(&w->rng) % 14000u));
+    if (shock_type == SHOCK_STORM) {
+        w->shock_param = -1; // Reverse & 2.5x amplify Gyre currents
+    } else if (shock_type == SHOCK_UPWELLING) {
+        w->shock_param = (xorshift32(&w->rng) & 1u) ? 2 : 1; // Shift inflow to C1 or C2
+    } else if (shock_type == SHOCK_BLEACH) {
+        w->shock_param = (int)(xorshift32(&w->rng) & 3u); // Quadrant 0..3
+    }
+    w->total_shocks++;
+}
+
 double world_energy_orgs(const World *w) {
     double e = 0.0;
     for (int i = 0; i < w->cfg.max_orgs; i++) {
@@ -829,7 +886,7 @@ double world_energy_orgs(const World *w) {
 }
 
 double world_ledger_error(const World *w) {
-    double cur = world_energy_chem(w) + world_energy_matrix(w) + world_energy_orgs(w)
+    double cur = world_energy_chem(w) + world_energy_matrix(w) + world_energy_toxin(w) + world_energy_orgs(w)
                + w->ledger.H + w->ledger.S
                - w->ledger.I - w->ledger.R - w->ledger.X;
     return fabs(cur - w->ledger.initial_energy);
@@ -958,22 +1015,79 @@ static void step_chemistry(World *w) {
         memcpy(C, T, row_bytes);
     }
 
+    // Fast-decaying, short-range creature-emitted toxin plume (mean lifetime ~24 steps, 100% decay -> Heat H!)
+    if (w->cfg.sw_v5_flags & V5_TOXIN) {
+        int64_t *TX = w->toxin;
+        int64_t *T = w->chem_tmp;
+        uint8_t *TG = w->toxin_tag;
+        uint8_t *TGT = w->toxin_tag_tmp;
+        memcpy(T, TX, row_bytes);
+        memcpy(TGT, TG, (size_t)(gn * gn));
+        for (int y = 0; y < gn; y++) {
+            int ym = (y - 1) & gmask, yp = (y + 1) & gmask;
+            int row = y * gn, rym = ym * gn, ryp = yp * gn;
+            for (int x = 0; x < gn; x++) {
+                int idx = row + x;
+                int64_t c = TX[idx];
+                if (c <= 0) continue;
+                int64_t dec = c / 24;
+                if ((int)(xorshift32(&w->rng) % 24u) < (int)(c % 24)) dec++;
+                if (dec > c) dec = c;
+                if (dec > 0) {
+                    T[idx] -= dec;
+                    w->ledger.H += (double)(dec * TOXIN_POT);
+                    c -= dec;
+                }
+                if (c <= 0) continue;
+                int xm = (x - 1) & gmask, xp = (x + 1) & gmask;
+                uint8_t my_tag = TG[idx];
+                int64_t base = c >> 5;
+                if (base > 0) {
+                    T[idx] -= 4 * base;
+                    T[row + xm] += base; TGT[row + xm] = my_tag;
+                    T[row + xp] += base; TGT[row + xp] = my_tag;
+                    T[rym + x]  += base; TGT[rym + x]  = my_tag;
+                    T[ryp + x]  += base; TGT[ryp + x]  = my_tag;
+                }
+                int rem = (int)(c & 31);
+                if (rem > 0 && (int)(xorshift32(&w->rng) & 31u) < rem) {
+                    int d = (int)(xorshift32(&w->rng) & 3u);
+                    int ni = (d == 0) ? (row + xm) : (d == 1) ? (row + xp)
+                           : (d == 2) ? (rym + x)  : (ryp + x);
+                    T[idx] -= 1;
+                    T[ni]  += 1;
+                    TGT[ni] = my_tag;
+                }
+            }
+        }
+        memcpy(TX, T, row_bytes);
+        memcpy(TG, TGT, (size_t)(gn * gn));
+    }
+
     // Differential weathering: thin scattered biofilm crumbs (mat<=3) erode fast so pelagic corridors stay open,
     // while established coral atolls (mat>=4) persist for ~15-30 generations (all -> Heat H, zero detritus subsidy!)
-    if (w->cfg.sw_niche_struct && (w->step_count % 120) == 0) {
+    bool shock_bleach_now = ((w->cfg.sw_v5_flags & V5_SHOCKS) && w->shock_type == SHOCK_BLEACH);
+    bool shock_storm_now  = ((w->cfg.sw_v5_flags & V5_SHOCKS) && w->shock_type == SHOCK_STORM);
+    if (w->cfg.sw_niche_struct && ((w->step_count % 120) == 0 || (shock_bleach_now && (w->step_count % 20) == 0))) {
         int n_tiles = gn * gn;
         bool use_biomes = (w->cfg.sw_v5_flags & V5_BIOMES) != 0;
+        bool normal_tick = ((w->step_count % 120) == 0);
+        int bleach_q = w->shock_param & 3;
         float tile_w = w->cfg.W / (float)gn;
         for (int i = 0; i < n_tiles; i++) {
             int64_t mat = w->matrix[i];
             if (mat <= 0) continue;
-            uint32_t erode_p = (mat <= 3) ? (use_biomes ? 18u : 40u) : (uint32_t)(6 + mat / 2);
-            if (use_biomes) {
+            int gx = i & gmask, gy = i / gn;
+            bool in_bleach_q = shock_bleach_now && ((((gx >= gn / 2) ? 1 : 0) | ((gy >= gn / 2) ? 2 : 0)) == bleach_q);
+            if (!normal_tick && !in_bleach_q) continue;
+            uint32_t erode_p = in_bleach_q ? 180u
+                             : ((mat <= 3) ? (use_biomes ? 18u : 40u) : (uint32_t)(6 + mat / 2));
+            if (use_biomes && !in_bleach_q) {
                 float bw[3];
-                int gx = i & gmask, gy = i / gn;
                 world_biome_at(w->cfg.W, ((float)gx + 0.5f) * tile_w, ((float)gy + 0.5f) * tile_w, bw, NULL, NULL);
-                // Sunlit Shallows shelter reefs (0.55x weathering), while Pelagic Gyre currents scour loose debris (1.20x)
-                float w_mult = 1.0f - 0.45f * bw[1] + 0.20f * bw[0];
+                // Sunlit Shallows shelter reefs (0.55x weathering), while Pelagic Gyre currents scour loose debris (1.20x; +50% in Super-Storm!)
+                float storm_scour = shock_storm_now ? (0.50f * bw[0]) : 0.0f;
+                float w_mult = 1.0f - 0.45f * bw[1] + 0.20f * bw[0] + storm_scour;
                 erode_p = (uint32_t)fmaxf(2.0f, roundf((float)erode_p * w_mult));
             }
             if ((xorshift32(&w->rng) & 1023u) < erode_p) {
@@ -1065,6 +1179,17 @@ static void mutate_genome(World *w, Genome *g) {
                 int st = (int)(n->param_b < 1 ? 3 : n->param_b) + ((xorshift32(&w->rng) & 1) ? 1 : -1);
                 n->param_b = (uint8_t)(st < 1 ? 1 : (st > 8 ? 8 : st));
             }
+        } else if (n->type == CELL_TOXIN && rand01(&w->rng) < mu) {
+            // Toxin gland: param_a = kin-immune chemotype tag (co-evolves with surface_tag!), param_b = potency (1..8)
+            float r_tx = rand01(&w->rng);
+            if (r_tx < 0.50f) {
+                int pot = (int)(n->param_b < 1 ? 4 : n->param_b) + ((xorshift32(&w->rng) & 1) ? 1 : -1);
+                n->param_b = (uint8_t)(pot < 1 ? 1 : (pot > 8 ? 8 : pot));
+            } else if (r_tx < 0.80f) {
+                n->param_a = g->surface_tag;
+            } else {
+                n->param_a ^= (uint8_t)(1u << (xorshift32(&w->rng) & 7u));
+            }
         } else if (n->type == CELL_JAW && rand01(&w->rng) < mu) {
             if (rand01(&w->rng) < 0.6f) {
                 n->param_a ^= (uint8_t)(1u << (xorshift32(&w->rng) & 7u)); // mutate target tag bit!
@@ -1086,6 +1211,7 @@ static void mutate_genome(World *w, Genome *g) {
             int p = (int)(xorshift32(&w->rng) % (uint32_t)g->n_nodes);
             int t = (int)(xorshift32(&w->rng) % (uint32_t)CELL_TYPE_COUNT);
             if (!w->cfg.sw_B1_predation && t == CELL_JAW) t = CELL_GUT;
+            if (!(w->cfg.sw_v5_flags & V5_TOXIN) && t == CELL_TOXIN) t = CELL_GUT;
             BlueprintNode nb;
             nb.parent   = (int8_t)p;
             nb.type     = (int8_t)t;
@@ -1111,11 +1237,13 @@ static void mutate_genome(World *w, Genome *g) {
             } else {
                 nb.param_a  = (t == CELL_ARMOR) ? 3
                             : (t == CELL_FIN)   ? (uint8_t)(1 + (xorshift32(&w->rng) & 7u))
+                            : (t == CELL_TOXIN) ? g->surface_tag
                             : (t == CELL_JAW)   ? (uint8_t)(g->surface_tag ^ (1u << (xorshift32(&w->rng) & 7u)))
                             : (uint8_t)(xorshift32(&w->rng) % 3);
-                nb.param_b  = (t == CELL_EYE) ? 80
-                            : (t == CELL_FIN) ? (uint8_t)(1 + (xorshift32(&w->rng) & 7u))
-                            : (t == CELL_JAW) ? 4 : 1;
+                nb.param_b  = (t == CELL_EYE)   ? 80
+                            : (t == CELL_FIN)   ? (uint8_t)(1 + (xorshift32(&w->rng) & 7u))
+                            : (t == CELL_TOXIN) ? (uint8_t)(1 + (xorshift32(&w->rng) & 7u))
+                            : (t == CELL_JAW)   ? 4 : 1;
             }
             g->nodes[g->n_nodes++] = nb;
             if (blueprint_total_cells(g) > MAX_BODY_CELLS) g->n_nodes--;
@@ -1163,7 +1291,8 @@ static void mutate_genome(World *w, Genome *g) {
             int idx = (int)(xorshift32(&w->rng) % (uint32_t)g->n_nodes);
             int nt = (int)(xorshift32(&w->rng) % (uint32_t)CELL_TYPE_COUNT);
             if (!w->cfg.sw_B1_predation && nt == CELL_JAW) nt = CELL_MUSCLE;
-            if (idx == 0 && (nt == CELL_EYE || nt == CELL_BRAIN || nt == CELL_FIN)) nt = CELL_JAW;
+            if (!(w->cfg.sw_v5_flags & V5_TOXIN) && nt == CELL_TOXIN) nt = CELL_MUSCLE;
+            if (idx == 0 && (nt == CELL_EYE || nt == CELL_BRAIN || nt == CELL_FIN || nt == CELL_TOXIN)) nt = CELL_JAW;
             int trophic_after = (nt == CELL_GUT || nt == CELL_JAW) ? 1 : 0;
             for (int i = 0; i < g->n_nodes; i++) {
                 if (i != idx && (g->nodes[i].type == CELL_GUT || g->nodes[i].type == CELL_JAW)) trophic_after++;
@@ -1177,6 +1306,9 @@ static void mutate_genome(World *w, Genome *g) {
                     g->nodes[idx].param_a = 3;
                 } else if (nt == CELL_FIN) {
                     g->nodes[idx].param_a = (uint8_t)(1 + (xorshift32(&w->rng) & 7u));
+                    g->nodes[idx].param_b = (uint8_t)(1 + (xorshift32(&w->rng) & 7u));
+                } else if (nt == CELL_TOXIN) {
+                    g->nodes[idx].param_a = g->surface_tag;
                     g->nodes[idx].param_b = (uint8_t)(1 + (xorshift32(&w->rng) & 7u));
                 } else if (nt == CELL_JAW) {
                     g->nodes[idx].param_a = (uint8_t)(g->surface_tag ^ (1u << (xorshift32(&w->rng) & 7u)));
@@ -1457,7 +1589,17 @@ static void step_sensors_and_ctrnn(World *w) {
         float d_here = sample_chem_at(w, 6, root->x, root->y);
         float c_int  = tanhf(log1pf(c0_here) * 0.45f);
         float d_int  = tanhf(log1pf(d_here) * 0.45f);
-        o->sens[0] = 0.0f;
+        float tox_sense = 0.0f;
+        if (w->cfg.sw_v5_flags & V5_TOXIN) {
+            int gn = w->grid_n, gmask = gn - 1;
+            int tgx = ((int)(root->x * (float)gn / W)) & gmask;
+            int tgy = ((int)(root->y * (float)gn / W)) & gmask;
+            int tidx = tgy * gn + tgx;
+            if (w->toxin[tidx] > 0 && !org_is_toxin_immune(w, o, w->toxin_tag[tidx])) {
+                tox_sense = tanhf((float)w->toxin[tidx] * 0.25f);
+            }
+        }
+        o->sens[0] = tox_sense;
         o->sens[1] = c_int;
         o->sens[2] = prox_L;
         o->sens[3] = prox_R;
@@ -1572,7 +1714,8 @@ static void step_physics_and_predation(World *w) {
             // CELL_FIN applies true heading-aligned hydrofoil keel drag in Step 3 so lateral pectoral fins never act as parachutes!)
             bool is_blade = (b->stiffness >= 8.0f && ca->type != CELL_EYE && cb->type != CELL_EYE
                              && ca->type != CELL_BRAIN && cb->type != CELL_BRAIN
-                             && ca->type != CELL_FIN && cb->type != CELL_FIN);
+                             && ca->type != CELL_FIN && cb->type != CELL_FIN
+                             && ca->type != CELL_TOXIN && cb->type != CELL_TOXIN);
             if (is_blade) {
                 float mvx = 0.5f * (ca->vx + cb->vx);
                 float mvy = 0.5f * (ca->vy + cb->vy);
@@ -1800,8 +1943,8 @@ static void step_physics_and_predation(World *w) {
                         if (c->org_idx == other->org_idx) {
                             // Internal self-repulsion keeps structural limbs cleanly separated without buzzing;
                             // soft flush EYE/BRAIN ganglia stay gentle (0.6x) so they can never wedge a spine as a rigid splint!
-                            bool soft_self = (c->type == CELL_EYE || c->type == CELL_BRAIN ||
-                                              other->type == CELL_EYE || other->type == CELL_BRAIN);
+                            bool soft_self = (c->type == CELL_EYE || c->type == CELL_BRAIN || c->type == CELL_TOXIN ||
+                                              other->type == CELL_EYE || other->type == CELL_BRAIN || other->type == CELL_TOXIN);
                             float rvn = (other->vx - c->vx) * nx + (other->vy - c->vy) * ny;
                             float k_rep = soft_self ? 0.6f : 5.5f;
                             float k_dmp = soft_self ? 0.2f : 1.1f;
@@ -1933,6 +2076,36 @@ static void step_physics_and_predation(World *w) {
                                         else                        w->ledger.S += det_e;
                                         w->ledger.H += (rem_after - det_e);
 
+                                        // Contact Venom (Aposematic Payoff!): biting non-kin CELL_TOXIN prey jolts predator E & pain!
+                                        if (w->cfg.sw_v5_flags & V5_TOXIN) {
+                                            int max_pot = 0;
+                                            uint8_t ven_tag = vic->g.surface_tag;
+                                            for (int vk = 0; vk < vic->n_cells; vk++) {
+                                                PhysCell *vc = &w->cells[vic->cell_ids[vk]];
+                                                if (vc->type != CELL_TOXIN) continue;
+                                                if (!org_is_toxin_immune(w, atk, vc->param_a)) {
+                                                    int pot = (vc->param_b < 1) ? 4 : (vc->param_b > 8 ? 8 : (int)vc->param_b);
+                                                    if (pot > max_pot) { max_pot = pot; ven_tag = vc->param_a; }
+                                                    vc->last_act = 1.0f;
+                                                }
+                                            }
+                                            if (max_pot > 0) {
+                                                double ven_dmg = 3.0 + 1.2 * (double)max_pot;
+                                                if (ven_dmg > atk->E) ven_dmg = fmax(0.0, atk->E);
+                                                if (ven_dmg > 0.0) {
+                                                    atk->E -= ven_dmg;
+                                                    atk->pain_accum += 4.5f;
+                                                    if (ven_dmg >= (double)TOXIN_POT && w->toxin[gidx_v] < TOXIN_MAX) {
+                                                        w->toxin[gidx_v] += 1;
+                                                        w->toxin_tag[gidx_v] = ven_tag;
+                                                        w->ledger.H += (ven_dmg - (double)TOXIN_POT);
+                                                    } else {
+                                                        w->ledger.H += ven_dmg;
+                                                    }
+                                                }
+                                            }
+                                        }
+
                                         if (vic->E <= 0.0) {
                                             kill_organism(w, vic_c->org_idx, false);
                                             w->total_pred_kills++;
@@ -1966,14 +2139,16 @@ static void step_physics_and_predation(World *w) {
         for (int k = 0; k < o->n_cells; k++) {
             int ct = w->cells[o->cell_ids[k]].type;
             if (ct == CELL_ARMOR)  has_armor = true;
-            if (ct != CELL_EYE && ct != CELL_BRAIN && ct != CELL_FIN) n_struct++;
+            if (ct != CELL_EYE && ct != CELL_BRAIN && ct != CELL_FIN && ct != CELL_TOXIN) n_struct++;
         }
         bool bulky_unarmored = (w->cfg.sw_niche_struct && n_struct >= 4 && !has_armor);
         float ch_o = cosf(o->heading), sh_o = sinf(o->heading);
         for (int k = 0; k < o->n_cells; k++) {
             PhysCell *c = &w->cells[o->cell_ids[k]];
-            // Streamlined form drag for flush sensory/neural ganglia & hydrofoil fins
-            float base_drag = (c->type == CELL_BRAIN) ? 0.25f : (c->type == CELL_EYE ? 0.35f : 1.0f);
+            // Streamlined form drag for flush sensory/neural ganglia, toxin sacs & hydrofoil fins
+            float base_drag = (c->type == CELL_BRAIN) ? 0.25f
+                            : (c->type == CELL_EYE)   ? 0.35f
+                            : (c->type == CELL_TOXIN) ? 0.30f : 1.0f;
             float reef_mult = 1.0f;
             if (w->cfg.sw_niche_struct) {
                 int gx = ((int)(c->x * (float)gn / W)) & gmask;
@@ -2013,6 +2188,10 @@ static void step_physics_and_predation(World *w) {
             float ux = 0.0f, uy = 0.0f;
             if (w->cfg.sw_v5_flags & V5_BIOMES) {
                 world_biome_at(W, c->x, c->y, NULL, &ux, &uy);
+                if ((w->cfg.sw_v5_flags & V5_SHOCKS) && w->shock_type == SHOCK_STORM) {
+                    ux *= -2.5f;
+                    uy *= -2.5f;
+                }
             }
             float vx, vy;
             if (c->type == CELL_FIN) {
@@ -2317,6 +2496,57 @@ static void step_ecology(World *w) {
             }
         }
 
+        // 1c. Creature-Emitted Toxins: active secretion (out[5]) or pain-triggered defensive halo + ambient foreign toxin burn!
+        if (w->cfg.sw_v5_flags & V5_TOXIN) {
+            int gn = w->grid_n, gmask = gn - 1;
+            bool trigger_tox = (o->out[5] > 0.15f || o->pain_accum > 0.25f);
+            if (trigger_tox && (o->age % 4) == 0 && o->E > 28.0) {
+                for (int k = 0; k < o->n_cells; k++) {
+                    PhysCell *c = &w->cells[o->cell_ids[k]];
+                    if (c->type != CELL_TOXIN) continue;
+                    int gx = ((int)(c->x * (float)gn / W)) & gmask;
+                    int gy = ((int)(c->y * (float)gn / W)) & gmask;
+                    int gidx = gy * gn + gx;
+                    int pot = (c->param_b < 1) ? 4 : (c->param_b > 8 ? 8 : (int)c->param_b);
+                    int64_t q = (pot >= 5) ? 2 : 1;
+                    int64_t space = TOXIN_MAX - w->toxin[gidx];
+                    if (q > space) q = space;
+                    double synth_heat = 0.35 * (double)q;
+                    double tot_cost = (double)(q * TOXIN_POT) + synth_heat;
+                    if (q > 0 && o->E > tot_cost + 12.0) {
+                        int64_t old_t = w->toxin[gidx];
+                        o->E -= tot_cost;
+                        w->ledger.H += synth_heat;
+                        w->toxin[gidx] = old_t + q;
+                        if (old_t == 0 || rand01(&w->rng) < (float)q / (float)(old_t + q)) {
+                            w->toxin_tag[gidx] = c->param_a;
+                        }
+                        c->last_act = 1.0f;
+                    }
+                }
+            }
+            // Ambient foreign toxin plume damage (armor mitigates up to 50%, kin & matching glands are immune!)
+            if (o->n_cells > 0) {
+                PhysCell *r = &w->cells[o->cell_ids[0]];
+                int gx = ((int)(r->x * (float)gn / W)) & gmask;
+                int gy = ((int)(r->y * (float)gn / W)) & gmask;
+                int gidx = gy * gn + gx;
+                int64_t tox = w->toxin[gidx];
+                if (tox > 0 && !org_is_toxin_immune(w, o, w->toxin_tag[gidx])) {
+                    int n_arm = 0;
+                    for (int k = 0; k < o->n_cells; k++) if (w->cells[o->cell_ids[k]].type == CELL_ARMOR) n_arm++;
+                    double armor_frac = (double)n_arm / (double)o->n_cells;
+                    double tdmg = 0.24 * (double)tox * (1.0 - 0.50 * armor_frac);
+                    if (tdmg > o->E) tdmg = fmax(0.0, o->E);
+                    if (tdmg > 0.0) {
+                        o->E -= tdmg;
+                        w->ledger.H += tdmg;
+                        o->pain_accum += (float)tdmg * 1.4f;
+                    }
+                }
+            }
+        }
+
         // 2. Maintenance cost -> Heat H
         double maint = (double)w->cfg.maint_base;
         for (int k = 0; k < o->n_cells; k++) {
@@ -2331,6 +2561,10 @@ static void step_ecology(World *w) {
                 int sp = (c->param_a < 1) ? 4 : (c->param_a > 8 ? 8 : (int)c->param_a);
                 int st = (c->param_b < 1) ? 3 : (c->param_b > 8 ? 8 : (int)c->param_b);
                 cm *= (0.16 + 0.065 * (double)sp + 0.025 * (double)st);
+            }
+            if (c->type == CELL_TOXIN) {
+                int pot = (c->param_b < 1) ? 4 : (c->param_b > 8 ? 8 : (int)c->param_b);
+                cm *= (0.70 + 0.08 * (double)pot);
             }
             maint += cm;
         }
@@ -2401,7 +2635,27 @@ static void step_ecology(World *w) {
     }
 }
 
+static void step_shocks(World *w) {
+    if (!(w->cfg.sw_v5_flags & V5_SHOCKS)) {
+        w->shock_type = SHOCK_NONE;
+        w->shock_timer = 0;
+        return;
+    }
+    if (w->shock_timer > 0) {
+        w->shock_timer--;
+        if (w->shock_timer == 0) {
+            w->shock_type = SHOCK_NONE;
+            w->next_shock_step = w->step_count + 140000 + (int)(xorshift32(&w->rng) % 160000u);
+        }
+    } else if (w->step_count >= w->next_shock_step) {
+        int stype = 1 + (int)(xorshift32(&w->rng) % 3u); // SHOCK_STORM, SHOCK_UPWELLING, or SHOCK_BLEACH
+        int dur = 18000 + (int)(xorshift32(&w->rng) % 14000u);
+        world_trigger_shock(w, stype, dur);
+    }
+}
+
 void world_step(World *w) {
+    step_shocks(w);
     step_chemistry(w);
     build_spatial_hash(w);
     step_sensors_and_ctrnn(w);
@@ -2499,7 +2753,7 @@ bool world_save(const World *w, const char *path) {
     WorldSnapHeader hdr;
     memset(&hdr, 0, sizeof(hdr));
     hdr.magic            = 0x53424D45u; // "EMBS"
-    hdr.version          = 3u;
+    hdr.version          = 4u;
     hdr.sz_cfg           = (uint32_t)sizeof(WorldConfig);
     hdr.sz_org           = (uint32_t)sizeof(Organism);
     hdr.sz_cell          = (uint32_t)sizeof(PhysCell);
@@ -2528,6 +2782,10 @@ bool world_save(const World *w, const char *path) {
     ok = ok && (fwrite(w->cell_slot_free, sizeof(int), (size_t)w->max_cells, f) == (size_t)w->max_cells);
     ok = ok && (fwrite(w->matrix, sizeof(int64_t), n_tiles, f) == n_tiles);
     ok = ok && (fwrite(w->hinge_stretch, sizeof(float) * MAX_HINGES, (size_t)w->cfg.max_orgs, f) == (size_t)w->cfg.max_orgs);
+    ok = ok && (fwrite(w->toxin, sizeof(int64_t), n_tiles, f) == n_tiles);
+    ok = ok && (fwrite(w->toxin_tag, sizeof(uint8_t), n_tiles, f) == n_tiles);
+    int shock_state[5] = { w->shock_type, w->shock_timer, w->next_shock_step, w->shock_param, w->total_shocks };
+    ok = ok && (fwrite(shock_state, sizeof(int), 5, f) == 5);
     fclose(f);
     return ok;
 }
@@ -2538,7 +2796,7 @@ World *world_load(const char *path) {
     if (!f) return NULL;
     WorldSnapHeader hdr;
     if (fread(&hdr, sizeof(hdr), 1, f) != 1) { fclose(f); return NULL; }
-    if (hdr.magic != 0x53424D45u || (hdr.version < 1u || hdr.version > 3u) ||
+    if (hdr.magic != 0x53424D45u || (hdr.version < 1u || hdr.version > 4u) ||
         hdr.sz_cfg != (uint32_t)sizeof(WorldConfig) ||
         hdr.sz_org != (uint32_t)sizeof(Organism) ||
         hdr.sz_cell != (uint32_t)sizeof(PhysCell) ||
@@ -2594,6 +2852,19 @@ World *world_load(const char *path) {
     } else if (ok) {
         for (int oi = 0; oi < cfg.max_orgs; oi++)
             for (int hi = 0; hi < MAX_HINGES; hi++) w->hinge_stretch[oi][hi] = (hi & 1) ? 0.15f : -0.15f;
+    }
+    if (ok && hdr.version >= 4u) {
+        int shock_state[5] = {0};
+        ok = ok && (fread(w->toxin, sizeof(int64_t), n_tiles, f) == n_tiles);
+        ok = ok && (fread(w->toxin_tag, sizeof(uint8_t), n_tiles, f) == n_tiles);
+        ok = ok && (fread(shock_state, sizeof(int), 5, f) == 5);
+        w->shock_type      = shock_state[0];
+        w->shock_timer     = shock_state[1];
+        w->next_shock_step = shock_state[2];
+        w->shock_param     = shock_state[3];
+        w->total_shocks    = shock_state[4];
+    } else if (ok) {
+        w->next_shock_step = w->step_count + 80000 + (int)(splitmix64((uint64_t)w->cfg.seed ^ 0x5A0CULL) % 80000ULL);
     }
     fclose(f);
 

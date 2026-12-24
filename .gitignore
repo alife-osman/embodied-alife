@@ -2,6 +2,8 @@
 embodied_server
 test_suite
 bench_1m
+dist_wasm/
+_site/
 bench_500k
 timeshift_assay
 *.o
