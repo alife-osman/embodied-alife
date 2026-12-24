@@ -787,10 +787,10 @@ static int test10_v6_pure_rft_and_jaw_cost(void) {
     }
 
     int pass = (d_still < 1e-4 && d_1h < 2.0 &&
-                d_cil1 > 35.0 && d_cil1 < 85.0 && fabs(d_cil1 - d_cil1_half) / d_cil1_half < 0.02 &&
-                d_cil4 < 80.0 && d_2h_a > d_cil1 * 2.5 && dt2_err < 0.05 &&
+                d_cil1 > 20.0 && d_cil1 < 55.0 && fabs(d_cil1 - d_cil1_half) / d_cil1_half < 0.02 &&
+                d_cil4 < 60.0 && d_2h_a > d_cil1 * 3.5 && dt2_err < 0.05 &&
                 (e_closed - e_open) > 4.0 && max_err < 1e-8 &&
-                cil_idle_rot < 1e-4 && cil_max_revs > 0.05 && cil_max_revs < 0.50 && cil_max_net > 35.0);
+                cil_idle_rot < 1e-4 && cil_max_revs > 0.05 && cil_max_revs < 0.50 && cil_max_net > 20.0);
     printf("  u=0:%.1e | 1H_scal=%.2f | 1G1C=%.1f(4C=%.1f str=%.2frev/%.0fpx) | 2H_RFT=%.1f vs %.1f (dt/2=%.2f%%) | jaw_dE=%.2f | |dE|=%.1e | %s\n",
            d_still, d_1h, d_cil1, d_cil4, cil_max_revs, cil_max_net, d_2h_a, d_2h_b, 100.0 * dt2_err,
            e_closed - e_open, max_err, pass ? "PASS" : "FAIL");

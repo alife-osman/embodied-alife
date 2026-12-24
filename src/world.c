@@ -94,7 +94,7 @@ WorldConfig world_default_config(EcologyMode eco, unsigned int seed) {
     c.sw_inflow_mode   = 0;
     c.sw_gated_eyes    = true;
     c.sw_niche_struct  = true;
-    c.sw_v5_flags      = V5_RECOMB | V5_BIOMES | V5_TOXIN | V5_SHOCKS | V6_PURE_RFT;
+    c.sw_v5_flags      = V5_RECOMB | V5_BIOMES | V6_PURE_RFT;
 
     c.inflow_rho       = 1;
     c.inflow_interval  = (eco >= ECO_E1) ? 32 : 44;
@@ -178,6 +178,7 @@ Genome genome_founder_protocell(unsigned int *rng) {
             g.b_out[o] = 0.20f * randn(rng);
             for (int i = 0; i < 2; i++) g.w_out[o][i] = 0.25f * randn(rng);
         }
+        g.b_out[5] += 0.9f; // Mild default myogenic excitability (evolution can dial up or silence to -1!)
     }
     g.surface_tag = 0x2Au;
     g.theta_rep   = 85.0f;
@@ -653,7 +654,7 @@ static void apply_patch_inflow(World *w, bool record_ledger) {
                 int by = (wy_i * spacing + spacing / 2 - 2 + (int)lround(w_orb_r * sin(orb_w + slot))) & gmask;
                 int wsize = 4;
                 int64_t wrho = is_cradle ? rho : (rho * 2);
-                int used_chem = (shock_upwell && !is_cradle) ? upwell_chem : chem_idx;
+                int used_chem = (shock_upwell && !is_cradle && (((wx_i + wy_i) & 3) != 0)) ? upwell_chem : chem_idx;
                 int64_t used_pot = CHEM_POT[used_chem];
                 if (shock_bleach && !is_cradle) {
                     int wq = ((wx_i >= side_w / 2) ? 1 : 0) | ((wy_i >= side_w / 2) ? 2 : 0);
@@ -2298,7 +2299,7 @@ static void step_physics_and_predation(World *w) {
     // 3a. Arm U+ Pure-Physics Locomotion Solver (V6_PURE_RFT): 2 internal substeps, ZERO k_scull, ZERO myo_w!
     if (pure_rft) {
         const float dt_sub = 0.5f * dt;
-        const float tau_s = 0.70f, lam_s = 0.65f;
+        const float tau_s = 0.55f, lam_s = 0.50f;
         const float s_dec = expf(-lam_s * dt_sub / tau_s);
         const float s_gain = (1.0f - s_dec) / lam_s;
 
@@ -2415,7 +2416,7 @@ static void step_physics_and_predation(World *w) {
                         get_fluid_vel(w, cb->x, cb->y, &ux, &uy);
                         float v_par = (cb->vx - ux) * txc + (cb->vy - uy) * tyc;
                         float u_cil = fabsf(o->out[6]);
-                        float f_cil = 0.22f * clampf(0.65f - v_par, 0.0f, 0.65f) * u_cil;
+                        float f_cil = 0.22f * clampf(0.36f - v_par, 0.0f, 0.36f) * u_cil;
                         float v_turn = (ca->vx - cb->vx) * nxc + (ca->vy - cb->vy) * nyc;
                         float v_turn_tgt = 0.14f * o->out[7] * u_cil;
                         float f_str = 0.045f * clampf(v_turn_tgt - v_turn, -0.14f, 0.14f) * u_cil;
@@ -2453,14 +2454,14 @@ static void step_physics_and_predation(World *w) {
                     if (hg->muscle_out >= 0) {
                         float u_ch = o->out[hg->muscle_out % 3];
                         float s_prev = w->hinge_stretch[oi][hi];
-                        float wave = tanhf(2.6f * bend - 2.6f * s_prev + 1.6f * prev_bend);
+                        float wave = tanhf(4.6f * bend - 3.8f * s_prev + 1.6f * prev_bend);
                         w->hinge_stretch[oi][hi] = clampf(s_prev * s_dec + bend * s_gain, -1.5f, 1.5f);
                         float flex_gate = fmaxf(0.0f, o->out[5]);
-                        a_cmd = clampf((0.58f * flex_gate * wave + 1.15f * u_ch) * mus_scale, -1.35f, 1.35f);
+                        a_cmd = clampf((0.68f * flex_gate * wave + 1.15f * u_ch) * mus_scale, -1.35f, 1.35f);
                         target_phi = hg->rest_phi + a_cmd;
                         cb->last_act = clampf(a_cmd, -1.0f, 1.0f);
-                        prev_bend = bend;
                     }
+                    if (hg->stiffness >= 40.0f) prev_bend = bend;
 
                     float diff = target_phi - phi;
                     if (diff >  3.14159265f) diff -= 6.2831853f;
