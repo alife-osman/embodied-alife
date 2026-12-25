@@ -205,6 +205,33 @@
     padding: 4px 7px;
   }
   .sw-item input { accent-color: var(--accent); cursor: pointer; }
+  details.adv-drawer {
+    border-top: 1px solid var(--border);
+    padding-top: 6px;
+    margin-top: 2px;
+  }
+  details.adv-drawer > summary {
+    font-size: 10px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 700;
+    cursor: pointer;
+    user-select: none;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  details.adv-drawer > summary::-webkit-details-marker { display: none; }
+  details.adv-drawer > summary::after { content: "▸"; font-size: 11px; color: var(--muted); }
+  details.adv-drawer[open] > summary::after { content: "▾"; }
+  details.adv-drawer .adv-body {
+    margin-top: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
   .card {
     background: var(--card);
     border: 1px solid var(--border);
@@ -383,40 +410,47 @@
   </div>
 
   <div class="section">
-    <div class="sec-title">Engine Switches &amp; Mutation Parameters</div>
+    <div class="sec-title">Simulation Settings</div>
     <div class="switch-grid">
-      <label class="sw-item"><span>A2 Expand</span><input type="checkbox" id="swA2" checked /></label>
-      <label class="sw-item"><span>B1 Predation</span><input type="checkbox" id="swB1" checked /></label>
-      <label class="sw-item"><span>B2 Depletable</span><input type="checkbox" id="swB2" checked /></label>
-      <label class="sw-item"><span>B3 CrossFeed</span><input type="checkbox" id="swB3" checked /></label>
-      <label class="sw-item"><span>Orbit Islands</span><input type="checkbox" id="swOrbit" checked /></label>
-      <label class="sw-item"><span>Radial / Seg</span><input type="checkbox" id="swRadial" checked /></label>
-      <label class="sw-item"><span>Gated Eyes</span><input type="checkbox" id="swGated" checked /></label>
-      <label class="sw-item"><span>Coral Reefs</span><input type="checkbox" id="swNiche" checked /></label>
-      <label class="sw-item"><span>Recomb</span><input type="checkbox" id="swRecomb" checked /></label>
-      <label class="sw-item"><span>Stretch CPG</span><input type="checkbox" id="swStretch" /></label>
-      <label class="sw-item"><span>Biomes</span><input type="checkbox" id="swBiomes" checked /></label>
-      <label class="sw-item"><span>Toxins</span><input type="checkbox" id="swToxin" /></label>
-      <label class="sw-item"><span>Shocks</span><input type="checkbox" id="swShocks" /></label>
-      <label class="sw-item"><span>Pure RFT (v6)</span><input type="checkbox" id="swPureRft" checked /></label>
-      <label class="sw-item"><span>X1 Exploit</span><input type="checkbox" id="swX1" /></label>
+      <label class="sw-item" title="Pure-physics Galerkin RFT locomotion (v6) vs legacy v5 propulsion"><span>Pure RFT (v6)</span><input type="checkbox" id="swPureRft" checked /></label>
+      <label class="sw-item" title="Enable jaws, contact bites, and carnivorous predators"><span>Predation</span><input type="checkbox" id="swB1" checked /></label>
+      <label class="sw-item" title="3 ocean biomes (Gyre currents, Coral Shelf, Abyssal vents)"><span>Biomes</span><input type="checkbox" id="swBiomes" checked /></label>
+      <label class="sw-item" title="Allow creatures to secrete persistent biofilm &amp; coral reef shelters"><span>Coral Reefs</span><input type="checkbox" id="swNiche" checked /></label>
+      <label class="sw-item" title="Allow toxin glands, short-lived venom plumes, and contact venom"><span>Toxins</span><input type="checkbox" id="swToxin" /></label>
+      <label class="sw-item" title="Aperiodic global storms, chemical upwellings, and reef bleaching"><span>Shocks</span><input type="checkbox" id="swShocks" /></label>
     </div>
-    <div class="slider-row">
-      <label>Physiology Allocation α</label><span class="val" id="vAlpha">1.40</span>
-      <input type="range" id="slAlpha" min="0.00" max="2.50" step="0.10" value="1.40" />
-    </div>
-    <div class="slider-row">
-      <label>C1 Mutation Rate μ</label><span class="val" id="vMu">0.020</span>
+    <div class="slider-row" title="Per-birth mutation rate for brain weights and body mutations">
+      <label>Mutation Rate μ</label><span class="val" id="vMu">0.020</span>
       <input type="range" id="slMu" min="0.000" max="0.200" step="0.005" value="0.020" />
     </div>
-    <div class="slider-row">
-      <label>A3 Pleiotropy ε</label><span class="val" id="vA3">0.00</span>
-      <input type="range" id="slA3" min="0.00" max="1.00" step="0.05" value="0.00" />
+    <div class="slider-row" title="Diet specialization trade-off (higher α favors specialists over generalists)">
+      <label>Specialization α</label><span class="val" id="vAlpha">1.40</span>
+      <input type="range" id="slAlpha" min="0.00" max="2.50" step="0.10" value="1.40" />
     </div>
-    <div class="slider-row">
-      <label>C1 Horizontal Mixing h</label><span class="val" id="vHmix">0.00</span>
-      <input type="range" id="slHmix" min="0.00" max="0.80" step="0.05" value="0.00" />
-    </div>
+    <details class="adv-drawer">
+      <summary>Advanced / Ablation Controls</summary>
+      <div class="adv-body">
+        <div class="switch-grid">
+          <label class="sw-item" title="Allow structural body-plan mutations (adding/removing/flipping cells)"><span>Body Expand</span><input type="checkbox" id="swA2" checked /></label>
+          <label class="sw-item" title="Chemicals deplete when eaten instead of clamping to fixed levels"><span>Depletable</span><input type="checkbox" id="swB2" checked /></label>
+          <label class="sw-item" title="GUT digestion emits downstream waste chemicals for cross-feeding"><span>Cross-Feed</span><input type="checkbox" id="swB3" checked /></label>
+          <label class="sw-item" title="Allow bilateral, radial (3x/4x), and Hox segment duplication"><span>Radial / Seg</span><input type="checkbox" id="swRadial" checked /></label>
+          <label class="sw-item" title="Sexual crossover/recombination when compatible organisms meet"><span>Recomb</span><input type="checkbox" id="swRecomb" checked /></label>
+          <label class="sw-item" title="Wire eyes with zero-mean synaptogenesis when first EYE mutates"><span>Gated Eyes</span><input type="checkbox" id="swGated" checked /></label>
+          <label class="sw-item" title="Orbiting food islands (in Archipelago inflow mode)"><span>Orbit Islands</span><input type="checkbox" id="swOrbit" checked /></label>
+          <label class="sw-item" title="Legacy v5 local stretch-reflex (ignored when Pure RFT v6 is ON)"><span>Stretch (v5)</span><input type="checkbox" id="swStretch" /></label>
+          <label class="sw-item" title="Allow deliberate uphill energy-creation exploit (for conservation tests)"><span>X1 Exploit</span><input type="checkbox" id="swX1" /></label>
+        </div>
+        <div class="slider-row" title="Cross-trait pleiotropy coupling during mutation">
+          <label>Pleiotropy ε</label><span class="val" id="vA3">0.00</span>
+          <input type="range" id="slA3" min="0.00" max="1.00" step="0.05" value="0.00" />
+        </div>
+        <div class="slider-row" title="Horizontal gene transfer rate on physical contact">
+          <label>Horizontal Mixing h</label><span class="val" id="vHmix">0.00</span>
+          <input type="range" id="slHmix" min="0.00" max="0.80" step="0.05" value="0.00" />
+        </div>
+      </div>
+    </details>
   </div>
 </aside>
 
