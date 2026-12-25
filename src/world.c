@@ -274,7 +274,7 @@ static inline double cell_type_mass_val(int8_t type, uint8_t param_a) {
         return 0.20 + 0.08 * (double)sp; // Evolvable fin span 1..8: 0.28 (finlet) .. 0.84 (giant fluke)
     }
     if (type == CELL_EYE)   return 0.22;
-    if (type == CELL_BRAIN) return 0.25;
+    if (type == CELL_BRAIN) return 0.10;
     if (type == CELL_TOXIN) return 0.30;
     if (type == CELL_CILIA) return 0.65;
     return 1.0;
@@ -427,7 +427,8 @@ static bool org_grow_next_cell(World *w, int oi, bool free_growth) {
                             fin_stiff = 5.0f + 1.65f * (float)(st - 1) * (float)(st - 1) + 4.0f * (float)(st - 1);
                         }
                         float struct_k = pure_rft ? (hm >= 0 ? 80.0f : 65.0f) : 175.0f;
-                        float h_stiff = has_soft_organ ? 10.0f : (has_cilia ? 20.0f : (has_fin ? fin_stiff : struct_k));
+                        float h_stiff = (gp->type == CELL_BRAIN || pcell->type == CELL_BRAIN || c->type == CELL_BRAIN) ? 1.5f
+                                      : has_soft_organ ? 10.0f : (has_cilia ? 20.0f : (has_fin ? fin_stiff : struct_k));
                         o->hinges[o->n_hinges++] = (Hinge){ gp_local, p_local, local_idx, rest_phi, h_stiff, hm };
                     }
                     break;
@@ -500,11 +501,11 @@ static bool org_grow_next_cell(World *w, int oi, bool free_growth) {
                 }
             }
         }
-        // Symmetric brace between root-attached mirror pair (e.g. eyes) and first root-attached spine cell (either growth order!)
-        if (p_local == 0 && want_side == 0 && c->type != CELL_JAW && o->n_bonds + 2 <= MAX_BONDS) {
+        // Symmetric brace between root-attached mirror pair (e.g. eyes) and first root-attached non-muscle spine cell!
+        if (p_local == 0 && want_side == 0 && c->type != CELL_JAW && c->type != CELL_MUSCLE && c->type != CELL_BRAIN && o->n_bonds + 2 <= MAX_BONDS) {
             for (int k = 1; k < local_idx; k++) {
                 PhysCell *ck = &w->cells[o->cell_ids[k]];
-                if ((ck->side == 1 || ck->side == -1) && o->g.nodes[ck->bp_idx].parent == 0 && ck->type != CELL_MUSCLE) {
+                if ((ck->side == 1 || ck->side == -1) && o->g.nodes[ck->bp_idx].parent == 0 && ck->type != CELL_MUSCLE && ck->type != CELL_BRAIN) {
                     float ddx = wrap_delta(c->x - ck->x, w->cfg.W);
                     float ddy = wrap_delta(c->y - ck->y, w->cfg.W);
                     float d = sqrtf(ddx*ddx + ddy*ddy);
@@ -513,10 +514,10 @@ static bool org_grow_next_cell(World *w, int oi, bool free_growth) {
                     }
                 }
             }
-        } else if (p_local == 0 && (want_side == 1 || want_side == -1) && c->type != CELL_MUSCLE && o->n_bonds < MAX_BONDS) {
+        } else if (p_local == 0 && (want_side == 1 || want_side == -1) && c->type != CELL_MUSCLE && c->type != CELL_BRAIN && o->n_bonds < MAX_BONDS) {
             for (int k = 1; k < local_idx; k++) {
                 PhysCell *ck = &w->cells[o->cell_ids[k]];
-                if (ck->side == 0 && o->g.nodes[ck->bp_idx].parent == 0 && ck->type != CELL_JAW) {
+                if (ck->side == 0 && o->g.nodes[ck->bp_idx].parent == 0 && ck->type != CELL_JAW && ck->type != CELL_MUSCLE) {
                     float ddx = wrap_delta(c->x - ck->x, w->cfg.W);
                     float ddy = wrap_delta(c->y - ck->y, w->cfg.W);
                     float d = sqrtf(ddx*ddx + ddy*ddy);
