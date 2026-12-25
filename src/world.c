@@ -94,7 +94,7 @@ WorldConfig world_default_config(EcologyMode eco, unsigned int seed) {
     c.sw_inflow_mode   = 0;
     c.sw_gated_eyes    = true;
     c.sw_niche_struct  = true;
-    c.sw_v5_flags      = V5_RECOMB | V5_BIOMES | V6_PURE_RFT;
+    c.sw_v5_flags      = V5_RECOMB | V5_BIOMES | V5_TOXIN | V5_SHOCKS | V6_PURE_RFT;
 
     c.inflow_rho       = 1;
     c.inflow_interval  = (eco >= ECO_E1) ? 32 : 44;
@@ -1112,7 +1112,7 @@ static void step_chemistry(World *w) {
             int gx = i & gmask, gy = i / gn;
             bool in_bleach_q = shock_bleach_now && ((((gx >= gn / 2) ? 1 : 0) | ((gy >= gn / 2) ? 2 : 0)) == bleach_q);
             if (!normal_tick && !in_bleach_q) continue;
-            uint32_t erode_p = in_bleach_q ? 180u
+            uint32_t erode_p = in_bleach_q ? 260u
                              : ((mat <= 3) ? (use_biomes ? 18u : 40u) : (uint32_t)(6 + mat / 2));
             if (use_biomes && !in_bleach_q) {
                 float bw[3];
@@ -2945,9 +2945,12 @@ static void step_ecology(World *w) {
             ate_this_step = true;
         }
 
-        // 1b. Persistent Niche Construction: Biofilm mucus while grazing (cap 8) & Calcified Coral Reefs (ARMOR, cap 24) via out[4]!
+        // 1b. Persistent Niche Construction: Biofilm mucus while grazing & Calcified Coral Reefs (ARMOR) via out[4]!
+        //     When V5_BIOMES is active, dense calcified coral reefs (mat 6..24) are physically confined to the sunlit
+        //     Coral Shelf biome (bw[1] > 0.25), keeping the deep Pelagic Gyre & Abyss permanently open (cap 4)!
         if (w->cfg.sw_niche_struct) {
             int gn = w->grid_n, gmask = gn - 1;
+            bool use_biomes = (w->cfg.sw_v5_flags & V5_BIOMES) != 0;
             float sec = o->out[4];
             if (sec > 0.0f && (o->age % 8) == 0 && o->E > 32.0) {
                 for (int k = 0; k < o->n_cells; k++) {
@@ -2956,21 +2959,35 @@ static void step_ecology(World *w) {
                     int gx = ((int)(c->x * (float)gn / W)) & gmask;
                     int gy = ((int)(c->y * (float)gn / W)) & gmask;
                     int gidx = gy * gn + gx;
-                    if (w->matrix[gidx] < MATRIX_MAX && o->E > 32.0) {
+                    int64_t mat_cap = MATRIX_MAX;
+                    if (use_biomes) {
+                        float bw[3];
+                        world_biome_at(W, c->x, c->y, bw, NULL, NULL);
+                        mat_cap = (bw[1] > 0.25f)
+                            ? (int64_t)(4.0f + (float)(MATRIX_MAX - 4) * clampf((bw[1] - 0.25f) / 0.55f, 0.0f, 1.0f))
+                            : 4LL;
+                    }
+                    if (w->matrix[gidx] < mat_cap && o->E > 32.0) {
                         o->E -= (double)MATRIX_POT;
                         w->matrix[gidx] += 1;
                         c->last_act = 1.0f;
                     }
                 }
             } else if (ate_this_step &&
-                       sec > ((w->cfg.sw_v5_flags & V5_BIOMES) ? 0.24f : 0.35f) &&
-                       (o->age % ((w->cfg.sw_v5_flags & V5_BIOMES) ? 15 : 20)) == 0 &&
-                       o->E > ((w->cfg.sw_v5_flags & V5_BIOMES) ? 44.0 : 48.0)) {
+                       sec > (use_biomes ? 0.24f : 0.35f) &&
+                       (o->age % (use_biomes ? 15 : 20)) == 0 &&
+                       o->E > (use_biomes ? 44.0 : 48.0)) {
                 PhysCell *r = &w->cells[o->cell_ids[0]];
                 int gx = ((int)(r->x * (float)gn / W)) & gmask;
                 int gy = ((int)(r->y * (float)gn / W)) & gmask;
                 int gidx = gy * gn + gx;
-                if (w->matrix[gidx] < 6) {
+                int64_t bio_cap = 6LL;
+                if (use_biomes) {
+                    float bw[3];
+                    world_biome_at(W, r->x, r->y, bw, NULL, NULL);
+                    bio_cap = (bw[1] > 0.25f) ? 6LL : 4LL;
+                }
+                if (w->matrix[gidx] < bio_cap) {
                     o->E -= (double)MATRIX_POT;
                     w->matrix[gidx] += 1;
                 }

@@ -281,7 +281,7 @@ int main(int argc, char **argv) {
     const char *resume_path = (argc > 6 && argv[6][0] && strcmp(argv[6], "-") != 0) ? argv[6] : NULL;
     int niche_on            = (argc > 7) ? atoi(argv[7]) : 1;
     int radial_on           = (argc > 8) ? atoi(argv[8]) : 1;
-    int v5_flags            = (argc > 9) ? (atoi(argv[9]) & 63) : (int)(V5_RECOMB | V5_BIOMES | V6_PURE_RFT);
+    int v5_flags            = (argc > 9) ? (atoi(argv[9]) & 63) : (int)(V5_RECOMB | V5_BIOMES | V5_TOXIN | V5_SHOCKS | V6_PURE_RFT);
 
     WorldConfig cfg = world_config_scaled(ECO_E2, 2, seed);
     cfg.sw_inflow_mode  = inflow_mode;
