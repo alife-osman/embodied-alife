@@ -355,3 +355,26 @@
 - **Population means (500 steps):** Full intact = **`786.5 px`** (`1.57 px/step`, `3.0×` over stretch-reflex alone `260.3 px`) · Pure Neural CPG (stretch OFF) = **`213.5 px`** · Pure CPG + `Pr` (`sens[0]`) KO = **`1.0 px` (`-99.5%` collapse!)** · Pure CPG + `w_rec` KO = **`128.2 px`**.
 - **Champion (`id=855523`, `gen=2093`, `[0:ARMOR]→[1:MUS]→[2:GUT(6→7)]→[3:MUS]`):** Full = **`+985.7 px`** (`1.97 px/step`) · Pure Neural CPG = **`+433.8 px`** → **`+2.4 px`** (`-99.4%`) on `sens[0]` KO · Evolved coupled Hopf + proprioceptive CTRNN (`w_rec = [[+2.27, +0.36], [-2.74, +1.72]]`, `w_in[*][Pr] = [+4.31, -3.18]`).
 - **Key Ecological Insight:** Without Reef Bleaching shocks (`V5_SHOCKS = OFF`), both seeds independently converged onto an unbreakable **`Rf = 100%`, `ARM = 100%`, `N = 1,440`** coral-reef fortress that drove predators to `0%` — motivating our next benchmark with **`V5_SHOCKS` + `V5_TOXIN`** re-enabled on top of v6.3!
+
+---
+
+## 15. Engine v6.4 Full Feature Benchmark (`V6_PURE_RFT + V5_SHOCKS + V5_TOXIN + Brain Fix`, Seeds `101` & `202`)
+
+**Protocol:** `2,000,000`-step runs (`v5_flags = 61`: Recomb + Biomes + Toxins + Shocks + Pure RFT v6.3 + `CELL_BRAIN` head-hammer fix `7c15e35`) with safe `75%/25%` Chemical Upwelling.
+
+### Results Summary (`t = 0 → 2,000,000`)
+| Metric | `s101` (`v6.4`, 2M) | `s202` (`v6.4`, 2M) |
+|---|---:|---:|
+| Births / Kills / Generations | `818k` / `190,087` / `1,487` | **`1.59M` / `1,106,772` / `3,157`** |
+| Shocks Survived / `minN_trough` | `8` / `40` (zero extinctions!) | **`9` / `153`** (zero extinctions!) |
+| Peak Pelagic Phase | `t=800k–1M`: `1G3M(2H):55%`, `1G2M2J(3H):17%` | `t=400k`: **`2G2M1E(2H):43% (EYE=51%)`**; `t=1.6M`: **`1G2M1A:47%` + `1G2M1J:36%`** |
+| Reef Lock-In Onset (`Rf = 100%`) | `t = 1.2M` (`800k` predator-free reef steps!) | `t = 1.8M` (`200k` reef steps) |
+| Adjacent `200k` Shifts (`dir / coex / rev`) | `2 / 2 / 3` | **`4 / 1 / 3`** (`t=0→800k` 4 consecutive `+`!) |
+| Knockouts at `t = 2M` (`REC / EYE / BRN`) | `-0.508 / -0.072 / +0.202` (`s_brn_ko = +0.202`!) | **`+0.644 / +0.117 / -0.195`** |
+| Calm-Water Swim (`Mean Full / Max PureCPG`) | `10.5 px / 10.2 px` (devolved into sessile reef polyps!) | **`513.5 px / 549.7 px`** (`Sens0KO = 1.6 px`!) |
+| Exact Energy Ledger `rel\|dE\|` | `1.36 × 10⁻⁹` | `1.75 × 10⁻⁹` |
+
+### Key Conclusions
+1. **Zero shock extinctions & richer dynamics:** Both seeds survived `8–9` aperiodic shocks cleanly, and `s202` achieved **`4/10` consecutive directional time-shift wins**, **`1.11M` kills**, **`s_rec = +0.644`**, **`s_eye_ko = +0.117`**, and a **`549.7 px` pure neural CPG champion**.
+2. **Predation is what maintains neural swimming (Darwinian regression test!):** Spending `800k` predator-free steps inside `Rf = 100%` on `s101` caused `1G2M1A(2H)` to **actively devolve its swimming speed to `10.5 px`** (becoming nearly sessile coral-dwelling grazers, while keeping `s_brn_ko = +0.202`), whereas `s202` under active predation maintained `513–550 px` pure neural CPGs.
+3. **Clear next architectural upgrade:** Confining dense calcified coral (`mat > 6`) to the **Coral Shelf biome** will prevent `1G2M1A` from paving the deep ocean (`180` bricks/step > 1-quadrant bleaching), guaranteeing permanent coexistence between armored reef dwellers and pelagic swimmers/predators/venomous `CELL_TOXIN` clades.
