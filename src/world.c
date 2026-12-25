@@ -1240,8 +1240,14 @@ static void mutate_genome(World *w, Genome *g) {
         bool had_mus_before = false;
         for (int i = 0; i < g->n_nodes; i++) if (g->nodes[i].type == CELL_MUSCLE) had_mus_before = true;
         // Add / duplicate new body cell (with optional bilateral mirror!)
+        // Structural body nodes (GUT/MUSCLE/JAW/ARMOR) are the only valid parents; EYE/BRAIN/FIN/TOXIN/CILIA are terminal organs!
         if (g->n_nodes < MAX_BLUEPRINT && rand01(&w->rng) < mu * 1.50f) {
-            int p = (int)(xorshift32(&w->rng) % (uint32_t)g->n_nodes);
+            int struct_idx[MAX_BLUEPRINT], n_st = 0;
+            for (int i = 0; i < g->n_nodes; i++) {
+                int nt0 = g->nodes[i].type;
+                if (nt0 == CELL_GUT || nt0 == CELL_MUSCLE || nt0 == CELL_JAW || nt0 == CELL_ARMOR) struct_idx[n_st++] = i;
+            }
+            int p = (n_st > 0) ? struct_idx[xorshift32(&w->rng) % (uint32_t)n_st] : 0;
             int t = (int)(xorshift32(&w->rng) % (uint32_t)CELL_TYPE_COUNT);
             if (!w->cfg.sw_B1_predation && t == CELL_JAW) t = CELL_GUT;
             if (!(w->cfg.sw_v5_flags & V5_TOXIN) && t == CELL_TOXIN) t = CELL_GUT;
@@ -1335,7 +1341,12 @@ static void mutate_genome(World *w, Genome *g) {
             if (!w->cfg.sw_B1_predation && nt == CELL_JAW) nt = CELL_MUSCLE;
             if (!(w->cfg.sw_v5_flags & V5_TOXIN) && nt == CELL_TOXIN) nt = CELL_MUSCLE;
             if (!(w->cfg.sw_v5_flags & V6_PURE_RFT) && nt == CELL_CILIA) nt = CELL_MUSCLE;
-            if (idx == 0 && (nt == CELL_EYE || nt == CELL_BRAIN || nt == CELL_FIN || nt == CELL_TOXIN || nt == CELL_CILIA)) nt = CELL_JAW;
+            bool idx_has_child = false;
+            for (int i = 0; i < g->n_nodes; i++) if (g->nodes[i].parent == idx) { idx_has_child = true; break; }
+            if ((idx == 0 || idx_has_child) &&
+                (nt == CELL_EYE || nt == CELL_BRAIN || nt == CELL_FIN || nt == CELL_TOXIN || nt == CELL_CILIA)) {
+                nt = (idx == 0) ? CELL_JAW : CELL_MUSCLE;
+            }
             int trophic_after = (nt == CELL_GUT || nt == CELL_JAW) ? 1 : 0;
             for (int i = 0; i < g->n_nodes; i++) {
                 if (i != idx && (g->nodes[i].type == CELL_GUT || g->nodes[i].type == CELL_JAW)) trophic_after++;
@@ -2378,8 +2389,8 @@ static void step_physics_and_predation(World *w) {
                         float nx = (d > 1e-4f) ? (ddx / d) : 1.0f;
                         float ny = (d > 1e-4f) ? (ddy / d) : 0.0f;
                         float ov = rsum - d;
-                        bool soft_s = (c1->type == CELL_EYE || c1->type == CELL_BRAIN || c1->type == CELL_TOXIN || c1->type == CELL_CILIA ||
-                                       c2->type == CELL_EYE || c2->type == CELL_BRAIN || c2->type == CELL_TOXIN || c2->type == CELL_CILIA);
+                        bool soft_s = (c1->type == CELL_EYE || c1->type == CELL_BRAIN || c1->type == CELL_FIN || c1->type == CELL_TOXIN || c1->type == CELL_CILIA ||
+                                       c2->type == CELL_EYE || c2->type == CELL_BRAIN || c2->type == CELL_FIN || c2->type == CELL_TOXIN || c2->type == CELL_CILIA);
                         float rvn = (c2->vx - c1->vx) * nx + (c2->vy - c1->vy) * ny;
                         float k_rep = soft_s ? 0.6f : 5.5f;
                         float k_dmp = soft_s ? 0.2f : 1.1f;
@@ -2416,7 +2427,7 @@ static void step_physics_and_predation(World *w) {
                         get_fluid_vel(w, cb->x, cb->y, &ux, &uy);
                         float v_par = (cb->vx - ux) * txc + (cb->vy - uy) * tyc;
                         float u_cil = fabsf(o->out[6]);
-                        float f_cil = 0.22f * clampf(0.36f - v_par, 0.0f, 0.36f) * u_cil;
+                        float f_cil = 0.22f * clampf(0.45f - v_par, 0.0f, 0.45f) * u_cil;
                         float v_turn = (ca->vx - cb->vx) * nxc + (ca->vy - cb->vy) * nyc;
                         float v_turn_tgt = 0.14f * o->out[7] * u_cil;
                         float f_str = 0.045f * clampf(v_turn_tgt - v_turn, -0.14f, 0.14f) * u_cil;
