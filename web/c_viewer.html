@@ -1091,13 +1091,29 @@
         gCtx.fillStyle = `rgba(126,232,250,${(0.36 + 0.045 * fStiff).toFixed(2)})`; gCtx.fill();
         gCtx.strokeStyle = `rgba(220,250,255,${(0.55 + 0.05 * fStiff).toFixed(2)})`; gCtx.lineWidth = Math.max(0.7, 0.95 * sc * 0.65); gCtx.stroke();
       } else if (c.type === CELL_TOXIN) {
-        const pulse = 1.0 + 0.28 * Math.abs(c.lastAct);
-        gCtx.fillStyle = `rgba(232,77,255,${(0.24 + 0.26 * Math.abs(c.lastAct)).toFixed(2)})`;
-        gCtx.beginPath(); gCtx.arc(cx, cy, rad * 1.48 * pulse, 0, Math.PI * 2); gCtx.fill();
-        gCtx.fillStyle = '#e84dff';
-        gCtx.beginPath(); gCtx.arc(cx, cy, rad * 0.85 * pulse, 0, Math.PI * 2); gCtx.fill();
-        gCtx.strokeStyle = '#ffd6ff'; gCtx.lineWidth = Math.max(0.7, 1.0 * sc * 0.6); gCtx.stroke();
-        gCtx.fillStyle = '#fff0ff';
+        // Spiky aposematic nematocyst stinger star (unmistakable vs round C4 GUT; spike length scales with potency paramB 1..8!)
+        const pot = clamp(c.paramB || 4, 1, 8);
+        const pf = (pot - 1) / 7;
+        const pulse = 1.0 + 0.22 * Math.abs(c.lastAct);
+        const rOut = rad * (1.18 + 0.36 * pf) * pulse;
+        const rIn  = rad * 0.56 * pulse;
+        gCtx.fillStyle = `rgba(232,77,255,${(0.20 + 0.24 * Math.abs(c.lastAct)).toFixed(2)})`;
+        gCtx.beginPath(); gCtx.arc(cx, cy, rOut * 1.15, 0, Math.PI * 2); gCtx.fill();
+        gCtx.beginPath();
+        const nSpk = 6;
+        for (let si = 0; si < nSpk * 2; si++) {
+          const a = cHead + si * Math.PI / nSpk;
+          const rr = (si & 1) ? rIn : rOut;
+          const px = cx + Math.cos(a) * rr, py = cy + Math.sin(a) * rr;
+          if (si === 0) gCtx.moveTo(px, py); else gCtx.lineTo(px, py);
+        }
+        gCtx.closePath();
+        gCtx.fillStyle = '#d926ff';
+        gCtx.fill();
+        gCtx.strokeStyle = '#ffec59'; // High-contrast aposematic yellow-gold stinger outline!
+        gCtx.lineWidth = Math.max(0.7, (0.85 + 0.55 * pf) * sc * 0.55);
+        gCtx.stroke();
+        gCtx.fillStyle = '#1a0624'; // Dark venom-sac center (contrasts sharply against bright white GUT cores!)
         gCtx.beginPath(); gCtx.arc(cx, cy, rad * 0.34, 0, Math.PI * 2); gCtx.fill();
       } else if (c.type === CELL_CILIA) {
         // Shimmering mint-aqua ciliary propulsion cell with beating micro-hairs!
