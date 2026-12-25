@@ -220,17 +220,17 @@ Genome genome_founder_predator(unsigned int *rng) {
     g.nodes[0] = (BlueprintNode){ -1, CELL_GUT,    0, 6, 7,  0.0f,     9.0f }; // digests detritus too
     g.nodes[1] = (BlueprintNode){  0, CELL_MUSCLE, 0, 0, 1,  3.14159f, 9.0f };
     g.nodes[2] = (BlueprintNode){  1, CELL_MUSCLE, 0, 1, 1,  0.0f,     9.0f };
-    g.nodes[3] = (BlueprintNode){  2, CELL_ARMOR,  0, 4, 0,  0.0f,     9.0f };
-    g.nodes[4] = (BlueprintNode){  0, CELL_BRAIN,  0, 0, 0,  0.0f,     8.6f }; // head ganglion (unlocks H=4!)
-    g.nodes[5] = (BlueprintNode){  4, CELL_JAW,    0, 0x2Au, 4, 0.0f,  8.6f }; // forward specialist jaw (targets 0x2A, w=4)
+    g.nodes[3] = (BlueprintNode){  2, CELL_GUT,    0, 6, 7,  0.0f,     9.0f }; // streamlined tail (digests carrion!)
+    g.nodes[4] = (BlueprintNode){  0, CELL_JAW,    0, 0x2Au, 4, 0.0f,  8.6f }; // structural forward specialist jaw right on root!
+    g.nodes[5] = (BlueprintNode){  0, CELL_BRAIN,  0, 0, 0,  1.57f,    8.0f }; // compact dorsal head ganglion (unlocks H=4!)
     g.nodes[6] = (BlueprintNode){  0, CELL_EYE,    1, 0, 90, 0.68f,    8.8f }; // wide stereo eyes
 
     init_oscillator_ctrnn(&g, rng);
     // Steer toward proximity rays (chase!) and snap jaw when close!
     g.w_in[2][2] =  2.8f; g.w_in[2][3] = -2.8f; // steer toward closest organism
-    g.w_in[2][0] =  0.4f; g.w_in[2][1] = -0.4f;
-    g.w_in[3][2] =  2.5f; g.w_in[3][3] =  2.5f; // any close target excites hidden 3
-    g.w_out[3][3] = 2.6f; g.b_out[3]   = -0.2f; // snap jaw!
+    g.w_in[2][4] =  0.0f; g.w_in[2][5] =  0.0f; // chase prey, not nutrient wisps!
+    g.w_in[3][2] =  3.2f; g.w_in[3][3] =  3.2f; // any close target excites hidden 3
+    g.w_out[3][3] = 3.5f; g.b_out[3]   = -0.4f; // snap jaw when prey is close (saves clamping E while cruising!)
     g.surface_tag = 0xD5u; // Crimson predator tag
     g.theta_rep   = 130.0f;
     genome_compute_hashes(&g);
@@ -1708,24 +1708,8 @@ static void step_sensors_and_ctrnn(World *w) {
         int H = o->g.n_hidden;
         float h_new[MAX_HIDDEN];
         if (w->cfg.sw_v5_flags & V6_PURE_RFT) {
-            float sens_in[MAX_HIDDEN], h_mid[MAX_HIDDEN];
-            for (int i = 0; i < H; i++) {
-                float acc = o->g.bias[i];
-                for (int j = 0; j < MAX_SENS; j++) acc += o->g.w_in[i][j] * o->sens[j];
-                sens_in[i] = acc;
-            }
-            for (int i = 0; i < H; i++) {
-                float acc = sens_in[i];
-                for (int k = 0; k < H; k++) acc += o->g.w_rec[i][k] * o->h[k];
-                float k1 = (tanhf(acc) - o->h[i]) / o->g.tau[i];
-                h_mid[i] = o->h[i] + 0.5f * dt * k1;
-            }
-            for (int i = 0; i < H; i++) {
-                float acc = sens_in[i];
-                for (int k = 0; k < H; k++) acc += o->g.w_rec[i][k] * h_mid[k];
-                float k2 = (tanhf(acc) - h_mid[i]) / o->g.tau[i];
-                h_new[i] = clampf(o->h[i] + dt * k2, -1.5f, 1.5f);
-            }
+            // Coupled 3x RK2 CTRNN + Galerkin RFT cycles (3.75x mechanical-to-ecological clock) run inside step_physics_and_predation!
+            for (int i = 0; i < H; i++) h_new[i] = o->h[i];
         } else {
             for (int i = 0; i < H; i++) {
                 float acc = o->g.bias[i];
@@ -1778,6 +1762,11 @@ static inline void get_fluid_vel(const World *w, float x, float y, float *ux, fl
         if ((w->cfg.sw_v5_flags & V5_SHOCKS) && w->shock_type == SHOCK_STORM) {
             *ux *= -2.5f;
             *uy *= -2.5f;
+        }
+        if (w->cfg.sw_v5_flags & V6_PURE_RFT) {
+            // Preserve exact per-ecological-tick ocean current drift under the 3.75x mechanical clock!
+            *ux *= (1.0f / 3.75f);
+            *uy *= (1.0f / 3.75f);
         }
     }
 }
@@ -2307,12 +2296,16 @@ static void step_physics_and_predation(World *w) {
         }
     }
 
-    // 3a. Arm U+ Pure-Physics Locomotion Solver (V6_PURE_RFT): 2 internal substeps, ZERO k_scull, ZERO myo_w!
+    // 3a. Arm U+ Pure-Physics Locomotion Solver (V6_PURE_RFT): 3 coupled (RK2 CTRNN + 2-substep Galerkin RFT) cycles
+    //     at dt_mech = 1.25 * dt (3.75x mechanical-to-ecological time scale -> real fish speed, ZERO k_scull, ZERO myo_w!)
     if (pure_rft) {
-        const float dt_sub = 0.5f * dt;
-        const float tau_s = 0.55f, lam_s = 0.50f;
-        const float s_dec = expf(-lam_s * dt_sub / tau_s);
-        const float s_gain = (1.0f - s_dec) / lam_s;
+        const int   N_MECH   = 3;
+        const float dt_mech  = 1.25f * dt;
+        const float dt_sub   = 0.5f * dt_mech;
+        const float dt_work  = dt_sub / (1.25f * (float)N_MECH);
+        const float tau_s    = 0.55f, lam_s = 0.50f;
+        const float s_dec    = expf(-lam_s * dt_sub / tau_s);
+        const float s_gain   = (1.0f - s_dec) / lam_s;
 
         for (int oi = 0; oi < w->cfg.max_orgs; oi++) {
             Organism *o = &w->orgs[oi];
@@ -2339,7 +2332,51 @@ static void step_physics_and_predation(World *w) {
                 work_cost += 0.014 * (double)n_jaw_cells * (double)(bite_act * bite_act);
             }
 
-            for (int sub = 0; sub < 2; sub++) {
+            for (int mech = 0; mech < N_MECH; mech++) {
+                // Lockstep proprioceptive bend sens[0] + 2nd-order midpoint RK2 CTRNN update!
+                {
+                    int H = o->g.n_hidden;
+                    for (int hi = 0; hi < o->n_hinges; hi++) {
+                        const Hinge *hg = &o->hinges[hi];
+                        if (hg->muscle_out < 0) continue;
+                        const PhysCell *ca = &w->cells[o->cell_ids[hg->a]];
+                        const PhysCell *cb = &w->cells[o->cell_ids[hg->b]];
+                        const PhysCell *cc = &w->cells[o->cell_ids[hg->c]];
+                        float r1x = wrap_delta(ca->x - cb->x, W), r1y = wrap_delta(ca->y - cb->y, W);
+                        float r2x = wrap_delta(cc->x - cb->x, W), r2y = wrap_delta(cc->y - cb->y, W);
+                        float phi = atan2f(-(r1x * r2y - r1y * r2x), -(r1x * r2x + r1y * r2y));
+                        float bend0 = phi - hg->rest_phi;
+                        if (bend0 >  3.14159265f) bend0 -= 6.2831853f;
+                        if (bend0 < -3.14159265f) bend0 += 6.2831853f;
+                        o->sens[0] = tanhf(1.8f * bend0);
+                        break;
+                    }
+                    float sens_in[MAX_HIDDEN], h_mid[MAX_HIDDEN], h_new[MAX_HIDDEN];
+                    for (int i = 0; i < H; i++) {
+                        float acc = o->g.bias[i];
+                        for (int j = 0; j < MAX_SENS; j++) acc += o->g.w_in[i][j] * o->sens[j];
+                        sens_in[i] = acc;
+                    }
+                    for (int i = 0; i < H; i++) {
+                        float acc = sens_in[i];
+                        for (int k = 0; k < H; k++) acc += o->g.w_rec[i][k] * o->h[k];
+                        float k1 = (tanhf(acc) - o->h[i]) / o->g.tau[i];
+                        h_mid[i] = o->h[i] + 0.5f * dt_mech * k1;
+                    }
+                    for (int i = 0; i < H; i++) {
+                        float acc = sens_in[i];
+                        for (int k = 0; k < H; k++) acc += o->g.w_rec[i][k] * h_mid[k];
+                        float k2 = (tanhf(acc) - h_mid[i]) / o->g.tau[i];
+                        h_new[i] = clampf(o->h[i] + dt_mech * k2, -1.5f, 1.5f);
+                    }
+                    for (int i = 0; i < H; i++) o->h[i] = h_new[i];
+                    for (int oo = 0; oo < MAX_OUTS; oo++) {
+                        float sum = o->g.b_out[oo];
+                        for (int i = 0; i < H; i++) sum += o->g.w_out[oo][i] * o->h[i];
+                        o->out[oo] = tanhf(sum);
+                    }
+                }
+                for (int sub = 0; sub < 2; sub++) {
                 float rmult[MAX_BODY_CELLS];
                 for (int k = 0; k < o->n_cells; k++) {
                     PhysCell *c = &w->cells[o->cell_ids[k]];
@@ -2366,7 +2403,7 @@ static void step_physics_and_predation(World *w) {
                                 c->fx += 0.35f * (float)(mxm - mxp);
                                 c->fy += 0.35f * (float)(mym - myp);
                             }
-                            if (sub == 0 && c->type == CELL_JAW && o->out[3] > 0.25f && ((w->step_count + oi) % 6) == 0) {
+                            if (mech == 0 && sub == 0 && c->type == CELL_JAW && o->out[3] > 0.25f && ((w->step_count + oi) % 6) == 0) {
                                 w->matrix[gidx] = mat - 1;
                                 w->ledger.H += (double)MATRIX_POT;
                                 c->last_act = 1.0f;
@@ -2427,16 +2464,16 @@ static void step_physics_and_predation(World *w) {
                         get_fluid_vel(w, cb->x, cb->y, &ux, &uy);
                         float v_par = (cb->vx - ux) * txc + (cb->vy - uy) * tyc;
                         float u_cil = fabsf(o->out[6]);
-                        float f_cil = 0.22f * clampf(0.45f - v_par, 0.0f, 0.45f) * u_cil;
+                        float f_cil = 0.22f * clampf(0.12f - v_par, 0.0f, 0.12f) * u_cil;
                         float v_turn = (ca->vx - cb->vx) * nxc + (ca->vy - cb->vy) * nyc;
-                        float v_turn_tgt = 0.14f * o->out[7] * u_cil;
-                        float f_str = 0.045f * clampf(v_turn_tgt - v_turn, -0.14f, 0.14f) * u_cil;
+                        float v_turn_tgt = 0.038f * o->out[7] * u_cil;
+                        float f_str = 0.045f * clampf(v_turn_tgt - v_turn, -0.038f, 0.038f) * u_cil;
                         cb->fx += f_cil * txc - f_str * nxc;
                         cb->fy += f_cil * tyc - f_str * nyc;
                         ca->fx += f_str * nxc;
                         ca->fy += f_str * nyc;
                         cb->last_act = u_cil;
-                        work_cost += (0.016 * (double)u_cil + 0.010 * fabs((double)f_str)) * (double)dt_sub;
+                        work_cost += (0.016 * (double)u_cil + 0.010 * fabs((double)f_str)) * (double)dt_work;
                     }
                 }
 
@@ -2497,7 +2534,7 @@ static void step_physics_and_predation(World *w) {
 
                     if (hg->muscle_out >= 0) {
                         double mech_p = fmax(0.0, (double)(torque * phi_dot));
-                        work_cost += (1.8e-4 * mech_p + 0.016 * fabs((double)a_cmd)) * (double)dt_sub;
+                        work_cost += (1.8e-4 * mech_p + 0.016 * fabs((double)a_cmd)) * (double)dt_work;
                     }
                 }
 
@@ -2560,6 +2597,7 @@ static void step_physics_and_predation(World *w) {
                     c->vx = vx; c->vy = vy;
                     c->x = wrap_pos(c->x + dt_sub * c->vx, W);
                     c->y = wrap_pos(c->y + dt_sub * c->vy, W);
+                }
                 }
             }
             if (work_cost > 0.0) {
