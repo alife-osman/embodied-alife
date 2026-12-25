@@ -326,3 +326,32 @@
 1. **First organic pure-RFT `CELL_FIN` breakout (`s101`, `t = 3.6M`):** Finned armored dual-jaw `2H` apex predators (**`1G1M2J1A1F(2H): 9%`**, `FIN = 16%` with compact evolved hydrofoils `span = 1.5, stiff = 3.8`) emerged completely organically without any fake lift, alongside triple-jaw armored hunters (`1G1M3J1A(2H): 17%`) and 5-cell `4G1M(2H): 33%` mega-grazers.
 2. **All three causal knockouts simultaneously positive at `t = 4,000,000` (`s202`):** `s_rec = +0.099`, `s_eye_ko = +0.186`, `s_brn_ko = +0.092` against a dead-center `s_self = -0.018`, with `minN = 337` and `rel|dE| = 5.59 × 10⁻¹⁰` across 4 million steps.
 3. **Clear stationary-environment plateau between `2M` and `4M`:** Both seeds exhibited persistent historical contingency (`s101` locked in `2H` pelagic vs. `s202` locked in `1H` reef-grazer basins) and settled into Red-Queen cycling (`dir = 1–2/10`, `4M vs 2M = +0.145 / -0.113`) rather than unbounded directional climb — directly motivating **v5.3 Selective Environmental Shocks (`V5_SHOCKS`)**, **Creature-Emitted Toxins & Aposematism (`V5_TOXIN`)**, and active predatory/locomotor costs to break late-stage incumbent lock-in.
+
+---
+
+## 14. Engine v6.3 Pure-Physics Locomotion & De Novo Neural CPG Benchmark (`V6_PURE_RFT`, Seeds `101` & `202`)
+
+**Protocol:** Clean pure-locomotion test (`v5_flags = 37`: Recombination + 3 Biomes + Pure Galerkin RFT, shocks & toxins OFF) from `192` 1-cell `1G` primordial protocells in the `2×` (`1280×1280`, `N_max = 1440`, `α = 1.40`, `μ = 0.02`, Many Faint Wisps) ocean. Engine v6.3 replaces legacy `k_scull`, `myo_w`, and global clock with:
+- Strang-split symmetric implicit Galerkin slender-rod RFT (`g_par = 0.010, g_perp = 8.0`, exact Purcell Scallop Theorem `1H = 1.48 px`, `u = 0` stillness `0.0 px`, `dt/2 = 2.29%`) running `3` coupled `(sens[0] + RK2 CTRNN + 2-substep Galerkin)` cycles per ecological tick at `dt_mech = 1.25 * dt` (`3.75×` mechanical-to-ecological clock so pure-RFT swimmers cruise at `~0.9–1.9 px/step`),
+- Slip-limited low-Re `CELL_CILIA` (`v_max = 0.12`, slip-limited asymmetric steering `0.21 rev`),
+- Zero-tax additive myogenic stretch-reflex + proprioceptive `sens[0]` closed-loop CTRNNs,
+- Active jaw-clamping metabolic cost (`0.014 · out[3]²` → `H`) + `+45%` open-jaw form drag.
+
+### Results Summary
+| Metric | `s202` (`t = 0 → 2,000,000`, completed) | `s101` (`t = 0 → 600,000`, stopped early at `N=1440` reef lock-in) |
+|---|---|---|
+| Ediacaran Ciliate Phase | `t = 0 → 1.0M` (`1G1C(0H): 42–54%`) | `t = 0 → <200k` |
+| Cambrian Breakout (`CIL → 0%`) | `t = 1.2M`: `AH2=48%, JAW=29%, Pr=21%, k=42k` | **`t = 200k`: `MUS=100%, FIN=50% (2G1M1F:39%), EYE=46%, BRN=20%, Ob=20%, k=11.7k`** |
+| Peak Predation / Arms Race | `t = 1.6M–1.8M`: `AH2=88%, JAW=48%, Pr=36%, BRN=35–49%, EYE=13%`, **`469,936` kills!** | `t = 200k`: `2M3E2J(2H):9%`, `1G3M2E1B(2H):11%` |
+| Final Reef Convergence | `t = 2.0M`: **`N=1440, AH2=95%, ARM=100%, Rf=100%`**, `1G2M1A(2H):78%` | `t = 400k–600k`: **`N=1440, AH2=97%, ARM=95%, Rf=100%`**, `1G2M1A(2H):84%` |
+| Chemical Trophic Tiers (`C0/1/2/3+/6`) | **`19 / 17 / 14 / 37 / 13%`** (all 6 tiers!) | **`17 / 15 / 13 / 39 / 15%`** (all 6 tiers!) |
+| Adjacent `200k` Shifts (`dir / coex / rev`) | `3 / 3 / 3` | — |
+| Causal Recurrent Knockout (`s_rec`) | **`+0.919` (all-time record!)** (`s_self = -0.116`) | — |
+| Invasion (`s_fswim` / `s_fpred`) | **`-0.092` / `-0.921`** (evolved `2M` beats hand-tuned Founders!) | — |
+| Exact Energy Ledger `rel\|dE\|` | **`6.68 × 10⁻¹⁰`** (`minN_trough = 120`, `857k` births) | `< 1e-10` |
+
+### Forensic Proof of De Novo Pure Neural CPGs (`s202`, `t = 2,000,000`, 40 Sampled Swimmers)
+- **`37/40` (`92%`) swim `> 100 px` in 500 calm-water steps with BOTH stretch-reflex (`out[5] = -1`) AND cilia (`out[6..7] = 0`) disabled** (`5/40` exceed `300 px`).
+- **Population means (500 steps):** Full intact = **`786.5 px`** (`1.57 px/step`, `3.0×` over stretch-reflex alone `260.3 px`) · Pure Neural CPG (stretch OFF) = **`213.5 px`** · Pure CPG + `Pr` (`sens[0]`) KO = **`1.0 px` (`-99.5%` collapse!)** · Pure CPG + `w_rec` KO = **`128.2 px`**.
+- **Champion (`id=855523`, `gen=2093`, `[0:ARMOR]→[1:MUS]→[2:GUT(6→7)]→[3:MUS]`):** Full = **`+985.7 px`** (`1.97 px/step`) · Pure Neural CPG = **`+433.8 px`** → **`+2.4 px`** (`-99.4%`) on `sens[0]` KO · Evolved coupled Hopf + proprioceptive CTRNN (`w_rec = [[+2.27, +0.36], [-2.74, +1.72]]`, `w_in[*][Pr] = [+4.31, -3.18]`).
+- **Key Ecological Insight:** Without Reef Bleaching shocks (`V5_SHOCKS = OFF`), both seeds independently converged onto an unbreakable **`Rf = 100%`, `ARM = 100%`, `N = 1,440`** coral-reef fortress that drove predators to `0%` — motivating our next benchmark with **`V5_SHOCKS` + `V5_TOXIN`** re-enabled on top of v6.3!
