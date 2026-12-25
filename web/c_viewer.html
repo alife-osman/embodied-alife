@@ -492,7 +492,7 @@
 
   <div class="section">
     <div class="sec-title">Live CTRNN Brain &amp; Organism Inspector</div>
-    <canvas id="brainCanvas" class="mini" width="350" height="126"></canvas>
+    <canvas id="brainCanvas" class="mini" width="350" height="142"></canvas>
     <div class="card" id="orgCard">
       Click any creature to inspect its live C-engine CTRNN brain, enzymes, lineage, and energy budget.
     </div>
@@ -817,12 +817,13 @@
     // 3. Selected organism CTRNN
     if (hasSel) {
       const H = dv.getInt32(p, true); p += 4;
+      const nOut = (buf.byteLength - p >= 4 * (MAX_SENS + H + 8 + H * MAX_SENS + H * H + 8 * H)) ? 8 : 4;
       const sens = new Float32Array(MAX_SENS);
       for (let j = 0; j < MAX_SENS; j++) { sens[j] = dv.getFloat32(p, true); p += 4; }
       const h = new Float32Array(H);
       for (let i = 0; i < H; i++) { h[i] = dv.getFloat32(p, true); p += 4; }
-      const out = new Float32Array(4);
-      for (let oi = 0; oi < 4; oi++) { out[oi] = dv.getFloat32(p, true); p += 4; }
+      const out = new Float32Array(nOut);
+      for (let oi = 0; oi < nOut; oi++) { out[oi] = dv.getFloat32(p, true); p += 4; }
       const wIn = Array.from({ length: H }, () => {
         const r = new Float32Array(MAX_SENS);
         for (let j = 0; j < MAX_SENS; j++) { r[j] = dv.getFloat32(p, true); p += 4; }
@@ -833,12 +834,12 @@
         for (let k = 0; k < H; k++) { r[k] = dv.getFloat32(p, true); p += 4; }
         return r;
       });
-      const wOut = Array.from({ length: 4 }, () => {
+      const wOut = Array.from({ length: nOut }, () => {
         const r = new Float32Array(H);
         for (let i = 0; i < H; i++) { r[i] = dv.getFloat32(p, true); p += 4; }
         return r;
       });
-      state.selBrain = { H, sens, h, out, wIn, wRec, wOut };
+      state.selBrain = { H, nOut, sens, h, out, wIn, wRec, wOut };
     } else {
       state.selBrain = null;
     }
@@ -1261,11 +1262,11 @@
       document.getElementById('orgCard').textContent = 'No organism selected.';
       return;
     }
-    const br = state.selBrain, H = br.H;
+    const br = state.selBrain, H = br.H, nOut = br.nOut || br.out.length;
     const sPos = [], hPos = [], oPos = [];
     for (let i = 0; i < MAX_SENS; i++) sPos.push([28, 10 + i * ((bh - 20) / (MAX_SENS - 1))]);
-    for (let i = 0; i < H; i++)        hPos.push([bw * 0.50 + ((i & 1) ? 18 : -18), 14 + i * ((bh - 28) / Math.max(1, H - 1))]);
-    for (let i = 0; i < 4; i++)        oPos.push([bw - 32, 22 + i * ((bh - 44) / 3)]);
+    for (let i = 0; i < H; i++)        hPos.push([bw * 0.50 + ((i & 1) ? 18 : -18), 16 + i * ((bh - 32) / Math.max(1, H - 1))]);
+    for (let i = 0; i < nOut; i++)     oPos.push([bw - 32, 12 + i * ((bh - 24) / Math.max(1, nOut - 1))]);
     const drawEdge = (p1, p2, w) => {
       if (Math.abs(w) < 0.25) return;
       bctx.strokeStyle = w > 0 ? `rgba(56,217,169,${Math.min(0.85, Math.abs(w) * 0.28)})` : `rgba(255,92,124,${Math.min(0.85, Math.abs(w) * 0.28)})`;
@@ -1275,7 +1276,7 @@
     for (let i = 0; i < H; i++) {
       for (let j = 0; j < MAX_SENS; j++) drawEdge(sPos[j], hPos[i], br.wIn[i][j]);
       for (let k = 0; k < H; k++) if (k !== i) drawEdge(hPos[k], hPos[i], br.wRec[i][k]);
-      for (let oi = 0; oi < 4; oi++) drawEdge(hPos[i], oPos[oi], br.wOut[oi][i]);
+      for (let oi = 0; oi < nOut; oi++) drawEdge(hPos[i], oPos[oi], br.wOut[oi][i]);
     }
     const drawNode = (p, v, lbl, alignLeft) => {
       const col = v >= 0 ? `rgb(${Math.round(40 + 30*v)}, ${Math.round(130 + 115*v)}, ${Math.round(130 + 80*v)})`
@@ -1285,10 +1286,10 @@
       if (lbl) { bctx.fillStyle = '#8aa0ba'; bctx.font = '8px monospace'; bctx.fillText(lbl, alignLeft ? 3 : p[0] + 6, p[1] + 3); }
     };
     const sLbls = ['Pr','cΣ','eL','eR','tL','tR','En','Pn','1','Rf','dΣ'];
-    const oLbls = ['H0','H1','Fn','Jw'];
+    const oLbls = ['H0','H1','H2','Jw','Sc','St','Ci','Cs'];
     for (let i = 0; i < MAX_SENS; i++) drawNode(sPos[i], clamp(br.sens[i], -1, 1), sLbls[i], true);
     for (let i = 0; i < H; i++)        drawNode(hPos[i], clamp(br.h[i], -1, 1), null, false);
-    for (let i = 0; i < 4; i++)        drawNode(oPos[i], clamp(br.out[i], -1, 1), oLbls[i], false);
+    for (let i = 0; i < nOut; i++)     drawNode(oPos[i], clamp(br.out[i], -1, 1), oLbls[i], false);
 
     const counts = [0,0,0,0,0,0,0,0,0], enzs = [], jaws = [];
     let totArmor = 0;

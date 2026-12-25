@@ -203,12 +203,12 @@ static inline size_t pack_emb4_frame(const World *w, int sel_id, double step_ms,
         fw_i32(&wr, H);
         for (int j = 0; j < MAX_SENS; j++) fw_f32(&wr, s->sens[j]);
         for (int i = 0; i < H; i++)        fw_f32(&wr, s->h[i]);
-        for (int oi = 0; oi < 4; oi++)     fw_f32(&wr, s->out[oi]);
+        for (int oi = 0; oi < MAX_OUTS; oi++) fw_f32(&wr, s->out[oi]);
         for (int i = 0; i < H; i++)
             for (int j = 0; j < MAX_SENS; j++) fw_f32(&wr, s->g.w_in[i][j]);
         for (int i = 0; i < H; i++)
             for (int k = 0; k < H; k++)        fw_f32(&wr, s->g.w_rec[i][k]);
-        for (int oi = 0; oi < 4; oi++)
+        for (int oi = 0; oi < MAX_OUTS; oi++)
             for (int i = 0; i < H; i++)        fw_f32(&wr, s->g.w_out[oi][i]);
     }
 
