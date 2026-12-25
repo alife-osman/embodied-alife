@@ -268,7 +268,10 @@ static int blueprint_total_cells(const Genome *g) {
 }
 
 static inline double cell_type_mass_val(int8_t type, uint8_t param_a) {
-    if (type == CELL_ARMOR) return 1.45;
+    if (type == CELL_ARMOR) {
+        int pa = (param_a < 1) ? 3 : (param_a > 6 ? 6 : (int)param_a);
+        return 1.10 + 0.25 * (double)pa; // Heavy calcified shell (1.35 thin scale .. 2.60 heavy carapace)
+    }
     if (type == CELL_FIN) {
         int sp = (param_a < 1) ? 4 : (param_a > 8 ? 8 : (int)param_a);
         return 0.20 + 0.08 * (double)sp; // Evolvable fin span 1..8: 0.28 (finlet) .. 0.84 (giant fluke)
@@ -1800,8 +1803,11 @@ static inline void galerkin_rod_pass(const World *w, Organism *o, float h, const
         float van = rvax * nx + rvay * ny, vbn = rvbx * nx + rvby * ny;
         float ma = ca->mass, mb = cb->mass;
         float rm = 0.5f * (rmult[b->a] + rmult[b->b]);
-        // Parallel slender-rod drag (g_par = 0.010)
-        float gp = 0.010f * rm;
+        // Parallel slender-rod drag (g_par = 0.010, plus heavy bluff-body shell drag for CELL_ARMOR!)
+        float arm_pa = 0.0f;
+        if (ca->type == CELL_ARMOR) arm_pa += (float)((ca->param_a < 1) ? 3 : (ca->param_a > 6 ? 6 : ca->param_a));
+        if (cb->type == CELL_ARMOR) arm_pa += (float)((cb->param_a < 1) ? 3 : (cb->param_a > 6 ? 6 : cb->param_a));
+        float gp = (0.010f + 0.025f * arm_pa) * rm;
         float p11 = ma + (1.0f / 3.0f) * h * gp, p12 = (1.0f / 6.0f) * h * gp, p22 = mb + (1.0f / 3.0f) * h * gp;
         float pid = 1.0f / (p11 * p22 - p12 * p12);
         float vap_n = ( p22 * (ma * vap) - p12 * (mb * vbp)) * pid;
@@ -2172,7 +2178,7 @@ static void step_physics_and_predation(World *w) {
                                         continue;
                                     }
 
-                                    // Whole-flank + direct-hit physical Armor protection (LMW armor analogue!)
+                                    // Positional Armor protection (strong direct shell hit, modest flank spill -> Turtle vs. Gazelle!)
                                     float local_armor = (vic_c->type == CELL_ARMOR) ? (float)vic_c->param_a : 0.0f;
                                     float org_armor = 0.0f;
                                     for (int vk = 0; vk < vic->n_cells; vk++) {
@@ -2180,8 +2186,8 @@ static void step_physics_and_predation(World *w) {
                                         if (vc->type == CELL_ARMOR) org_armor += (float)vc->param_a;
                                     }
                                     double eff_armor = (local_armor > 0.0f)
-                                        ? (4.0 * (double)local_armor + 0.5 * (double)org_armor)
-                                        : (0.65 * (double)org_armor);
+                                        ? (2.0 * (double)local_armor + 0.15 * (double)org_armor)
+                                        : (0.20 * (double)org_armor);
                                     // Physical shelter cover from persistent biofilm/coral reef on victim's tile!
                                     int vgx = ((int)(vic_c->x * (float)gn / W)) & gmask;
                                     int vgy = ((int)(vic_c->y * (float)gn / W)) & gmask;
@@ -2191,8 +2197,8 @@ static void step_physics_and_predation(World *w) {
                                     double carn_alloc = org_guild_alloc(w, atk, 64);
                                     double raw_dmg = (24.0 + 28.0 * clampf(bite, 0.0f, 1.0f)) * carn_alloc
                                                    / (1.0 + eff_armor + reef_cover);
-                                    double recoil = 0.4 + 0.5 * (double)local_armor + 0.15 * (double)org_armor
-                                                  + 1.05 * reef_cover;
+                                    double recoil = 0.35 + 0.25 * (double)local_armor + 0.05 * (double)org_armor
+                                                  + 0.85 * reef_cover;
                                     atk->E -= recoil;
                                     w->ledger.H += recoil;
 
@@ -2587,6 +2593,7 @@ static void step_physics_and_predation(World *w) {
                                      : (c->type == CELL_EYE)   ? 0.35f
                                      : (c->type == CELL_TOXIN) ? 0.30f
                                      : (c->type == CELL_CILIA) ? 0.50f
+                                     : (c->type == CELL_ARMOR) ? (1.0f + 0.45f * (float)((c->param_a < 1) ? 3 : (c->param_a > 6 ? 6 : c->param_a)))
                                      : (c->type == CELL_JAW)   ? (1.0f + jaw_drag_add) : 1.0f;
                         float c_drag = 0.0080f * c->radius * base_d * rmult[k];
                         float damp = 1.0f / (1.0f + dt_sub * c_drag * inv_m);
@@ -2629,6 +2636,7 @@ static void step_physics_and_predation(World *w) {
                             : (c->type == CELL_EYE)   ? 0.35f
                             : (c->type == CELL_TOXIN) ? 0.30f
                             : (c->type == CELL_CILIA) ? 0.50f
+                            : (c->type == CELL_ARMOR) ? (1.0f + 0.45f * (float)((c->param_a < 1) ? 3 : (c->param_a > 6 ? 6 : c->param_a)))
                             : (c->type == CELL_JAW)   ? (1.0f + 0.45f * clampf(o->out[3], 0.0f, 1.0f)) : 1.0f;
             float reef_mult = 1.0f;
             if (w->cfg.sw_niche_struct) {
@@ -3050,7 +3058,7 @@ static void step_ecology(World *w) {
         for (int k = 0; k < o->n_cells; k++) {
             PhysCell *c = &w->cells[o->cell_ids[k]];
             double cm = (double)w->cfg.maint_cell;
-            if (c->type == CELL_ARMOR)  cm *= (1.1 + 0.12 * (double)c->param_a);
+            if (c->type == CELL_ARMOR)  cm *= (1.15 + 0.22 * (double)c->param_a);
             if (c->type == CELL_JAW)    cm *= 1.4;
             if (c->type == CELL_MUSCLE) cm *= 1.15;
             if (c->type == CELL_EYE)    cm *= 0.25;
