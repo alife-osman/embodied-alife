@@ -1017,15 +1017,37 @@
       const c = o.cells[k], [cx, cy] = pts[k], rad = c.radius * sc;
       const cHead = (c.side >= 2) ? Math.atan2(cy - ry, cx - rx) : o.heading;
       if (c.type === CELL_ARMOR) {
+        const pa = clamp(c.paramA || 3, 1, 8);
+        const af = (pa - 1) / 7;
+        const hr = rad * (0.96 + 0.30 * af);
         gCtx.beginPath();
         for (let s = 0; s < 6; s++) {
           const a = cHead + s * Math.PI / 3;
-          const px = cx + Math.cos(a) * rad * 1.12, py = cy + Math.sin(a) * rad * 1.12;
+          const px = cx + Math.cos(a) * hr, py = cy + Math.sin(a) * hr;
           if (s === 0) gCtx.moveTo(px, py); else gCtx.lineTo(px, py);
         }
         gCtx.closePath();
-        gCtx.fillStyle = 'rgba(255,206,92,0.86)'; gCtx.fill();
-        gCtx.strokeStyle = '#fff5d4'; gCtx.lineWidth = Math.max(0.8, 1.1 * sc * 0.65); gCtx.stroke();
+        const rCol = Math.round(255 - 23 * af);
+        const gCol = Math.round(224 - 76 * af);
+        const bCol = Math.round(145 - 113 * af);
+        gCtx.fillStyle = `rgba(${rCol},${gCol},${bCol},${(0.54 + 0.42 * af).toFixed(2)})`;
+        gCtx.fill();
+        gCtx.strokeStyle = af > 0.55 ? '#ffe7a6' : '#fff5d4';
+        gCtx.lineWidth = Math.max(0.7, (0.70 + 1.55 * af) * sc * 0.65);
+        gCtx.stroke();
+        if (pa >= 4) {
+          const ir = hr * (0.50 + 0.12 * af);
+          gCtx.beginPath();
+          for (let s = 0; s < 6; s++) {
+            const a = cHead + s * Math.PI / 3;
+            const px = cx + Math.cos(a) * ir, py = cy + Math.sin(a) * ir;
+            if (s === 0) gCtx.moveTo(px, py); else gCtx.lineTo(px, py);
+          }
+          gCtx.closePath();
+          gCtx.strokeStyle = `rgba(255,244,200,${(0.32 + 0.35 * af).toFixed(2)})`;
+          gCtx.lineWidth = Math.max(0.6, 0.75 * sc * 0.55);
+          gCtx.stroke();
+        }
       } else if (c.type === CELL_JAW) {
         const open = 0.22 + 0.38 * (1 - clamp(o.out3, -1, 1) * 0.5);
         for (const sgn of [-1, 1]) {
@@ -1325,17 +1347,20 @@
     for (let i = 0; i < H; i++)        drawNode(hPos[i], clamp(br.h[i], -1, 1), null, false);
     for (let i = 0; i < nOut; i++)     drawNode(oPos[i], clamp(br.out[i], -1, 1), oLbls[i], false);
 
-    const counts = [0,0,0,0,0,0,0,0,0], enzs = [], jaws = [];
-    let totArmor = 0;
+    const counts = [0,0,0,0,0,0,0,0,0], enzs = [], jaws = [], arms = [];
     for (const c of sel.cells) {
       counts[c.type]++;
       if (c.type === CELL_GUT) enzs.push(`${c.paramA}→${c.paramB}`);
       if (c.type === CELL_JAW) jaws.push(`0x${c.paramA.toString(16).padStart(2,'0')}(w${c.paramB||8})`);
-      if (c.type === CELL_ARMOR) totArmor += c.paramA;
+      if (c.type === CELL_ARMOR) arms.push(c.paramA || 3);
     }
     const compStr = counts.map((v, i) => v > 0 ? `${v}${CELL_NAMES[i][0]}` : '').filter(Boolean).join(' ');
     const tagHex = `0x${sel.surfaceTag.toString(16).padStart(2,'0')}`;
-    const defStr = jaws.length ? `Jaw ${jaws[0]}` : (totArmor > 0 ? `Armor ${totArmor}` : `Tag ${tagHex}`);
+    const armStr = arms.length ? `Arm ${arms.join('+')}` : '';
+    const defParts = [];
+    if (jaws.length) defParts.push(`Jaw ${jaws[0]}`);
+    if (armStr) defParts.push(armStr);
+    const defStr = defParts.length ? defParts.join(' · ') : `Tag ${tagHex}`;
     document.getElementById('orgCard').innerHTML =
       `<div style="display:flex;justify-content:space-between;color:#b8ffea;font-weight:700">` +
       `<span>Org #${sel.id} (Gen ${sel.generation})</span><span>Tag ${tagHex}</span></div>` +

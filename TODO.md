@@ -21,6 +21,9 @@
 - [ ] **True Serial Multi-Hinge (`3H–5H`) Anguilliform Eels & Distributed Proprioception:**
   - Branched `3H–5H` bodies (`4G2M(3H)`, `1G5M(3H)`, `2G2M2J1T(4H)`) already emerge organically in v6.7, but true long serial `3H+` travelling-wave eels rarely outcompete lean `2H` swimmers because `sens[0]` only reads the first active hinge and `2H` already nears the RFT speed ceiling on short bodies.
   - Explore per-segment local proprioceptive phase coupling (`out[0..2]` + posterior hinge stretch feedback) and/or Reynolds-number thrust scaling / larger prey niches where longer `3H–5H` undulating bodies gain a genuine cruising efficiency advantage over `2H`.
+- [ ] **Strictly Positional Armor & Naked-Pelagic vs. Armored-Reef Split:**
+  - In v6.7j, thin `pa = 1` armor is cheaper than soft tissue (`mass = 0.96`, `maint = 0.78×`) and a single armor cell flips `bulky_unarmored` (`!has_armor`) into a whole-body coral-reef abrasion exemption, driving `ARMOR` to ~`99%` (Devonian ostracoderm ocean).
+  - Make armor strictly physical/positional rather than a whole-body buff: raise the `pa = 1` mass/maint/drag floor above soft tissue (`mass >= 1.15`, `maint >= 1.0×`, `drag >= 1.35×`), compute reef crevice drag per-cell or by armor fraction/thickness instead of binary `!has_armor`, and shrink or remove the `0.22 * org_armor` flank-bite spillover so unarmored tails remain genuinely vulnerable unless physically plated — opening a true naked pelagic gazelle vs. armored reef turtle polymorphism (`ARM ~ 40–65%`).
 
 ## Interactions & Behavioral Coevolution (Future)
 - [x] **Selective Environmental Shocks / Catastrophes (Punctuated Equilibrium, v5.3 `V5_SHOCKS`):**
