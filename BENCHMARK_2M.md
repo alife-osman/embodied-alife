@@ -378,3 +378,81 @@
 1. **Zero shock extinctions & richer dynamics:** Both seeds survived `8–9` aperiodic shocks cleanly, and `s202` achieved **`4/10` consecutive directional time-shift wins**, **`1.11M` kills**, **`s_rec = +0.644`**, **`s_eye_ko = +0.117`**, and a **`549.7 px` pure neural CPG champion**.
 2. **Predation is what maintains neural swimming (Darwinian regression test!):** Spending `800k` predator-free steps inside `Rf = 100%` on `s101` caused `1G2M1A(2H)` to **actively devolve its swimming speed to `10.5 px`** (becoming nearly sessile coral-dwelling grazers, while keeping `s_brn_ko = +0.202`), whereas `s202` under active predation maintained `513–550 px` pure neural CPGs.
 3. **Clear next architectural upgrade:** Confining dense calcified coral (`mat > 6`) to the **Coral Shelf biome** will prevent `1G2M1A` from paving the deep ocean (`180` bricks/step > 1-quadrant bleaching), guaranteeing permanent coexistence between armored reef dwellers and pelagic swimmers/predators/venomous `CELL_TOXIN` clades.
+
+
+---
+
+## 16. Engine v6.7 Multi-Organ Radiation & Ecological Coexistence Campaign (`V6_PURE_RFT + V5_SHOCKS + V5_TOXIN`, 3 Seeds × 2M)
+
+**Date:** 2026-12-25  
+**Objective:** Starting from v6.6 Pure RFT (`d319718`), identify physically honest, exploit-free settings where `2H` neural CPG swimmers and active predators reliably emerge de novo from `1G` protocells alongside frequent, causally verified emergence of **all five specialized organs** (`EYE`, `ARMOR`, `FIN`, `BRAIN`, `TOXIN`), with zero extinctions (`minN >= 50`), zero permanent `Pr = 0% / N = 1440` reef lock-in, `10/10` unit tests passing, and exact energy conservation.
+
+### 16.1 Baseline (`v6.6`) & Quantitative Root-Cause Diagnoses
+| Baseline Run (`v6.6`, 2M) | Outcome & Diagnosed Barriers |
+|---|---|
+| `s101` (`bench_2m_v66_logs/s101.log`) | Reached `AH2=84–89%, ARM=99–100%, Pr=13–33% (Ob=24%), EYE=21% (600k), BRN=16% (800k), FIN=0%, TOX=0–1%` before suffering a shock-predator extinction (`minN=0` at `t=900k` during `SHOCK_UPWELLING` + `Ob=24%` predation). |
+| `s202` (`bench_2m_v66_logs/s202.log`) | Survived `2M` (`N=314, minN=57, AH2=81%, Pr=31%, CPG=99%, 1.20M kills, s_rec=+0.840, rel|dE|=4.38e-10`), but final organs collapsed to `EYE=2%, ARM=0%, BRN=0%, FIN=0%, TOX=0%` (`s_eye_raw=-0.937, s_eye_wired=-0.792, s_brn_cost=-0.499`). |
+
+**Five Physical / Ecological Invasion Barriers Uncovered & Fixed:**
+1. **`CELL_EYE` + `CELL_BRAIN` (84% Backward-Looking Eyes & Proprioceptive CPG Stall):**
+   - *Diagnosis:* Real evolved `2H` CPG swimmers swim head-first or tail-first 50/50 (`s202` Screen 5: `fwd=44, bwd=238`), so hardcoding bilateral eyes to `+heading` forced 84% of eyes to point backward. Feeding vision into `H=2` wobbled the CPG (`s=-0.799`), and adding a supraspinal rudder bias without spindle co-activation shifted `bend0` in `sens[0]`, stalling proprioceptive CPGs (`s=-0.260`).
+   - *Fix:* Anatomical parent-segment gaze axis (flips `180°` when `cos(bp_ang) < 0`), invertible retinal opponent stereo basis on `sens[2..5]` (`eΔ, eΣ, tΔ, tΣ`), wide 3-ray wisp fan (`0, ±0.22 rad`), supraspinal reticulospinal rudder (`h[2..H-1] → w_out[7] → 0.48*tanh`), and **vertebrate gamma-efferent spindle co-activation** (`o->sens[0] = tanhf(1.8 * (bend0 - steer_bias))`).
+   - *Controlled Verification (real evolved `s202` `2H` CPG swimmers):* Unwired `bare_eye = -0.250` (honest cost), inverted sign = **`-1.000`** (steers away from wisps), correct sign `EYE+BRAIN` = **`+0.372`** (`+0.622` causal gain!).
+2. **`CELL_FIN` (Jointed-Fin Catch-22 → Lighthill Fin-Fold Hydrodynamics):**
+   - *Diagnosis:* Stiff passive caudal fins (`k=46..52`) turned `1H` scallops into cheap 2-DOF whips (`2G1M1F(1H) = 511 px > 2H = 328 px`, hijacking `AH1 = 93%`), while soft caudal fins (`k=6.5`) folded sideways on fast real `2H` swimmers (`net` dropped `656 → 60 px`).
+   - *Fix:* **Lighthill/Gray-Hancock fin-fold hydrodynamics** inside implicit `galerkin_rod_pass` — each `CELL_FIN` extends its parent spine rod's normal blade area (`gn_d = (8.0 + 2.8 * fin_eff) * rm`, wake-shadowed cap `fin_eff <= 10.0`).
+   - *Controlled Verification:* `1G2F(0H) vs 1G(0H) = -0.026` (zero `0H` exploit), `real 2H vs 1H+FIN(sp=8,st=8) = +0.643` (zero `1H` hijack), `real 2H+finfold vs real 2H = +0.387` (`+107%` to `+560%` straight-line range boost, `dt/2 = 2.33%`).
+3. **`CELL_TOXIN` (Suicidal Kin-Bump Bug & Post-Mortem Spite):**
+   - *Diagnosis:* Harmless neighbor overlaps stacked `pain_accum += 0.3` past `pain_tox > 0.35`, causing grazers to dump `~90 E` into useless toxin plumes with zero predators; contact venom acted only after fatal bites.
+   - *Fix:* Cap harmless bump `pain_accum` at `1.0f` (`pain_tox > 2.20f`, real bites/burns only); pre-bite nematocyst sting mitigation (`eff_venom = 0.35 + 0.18*pot`) + Newton-3rd-law jaw separation recoil + lightweight `0.30`-mass gland (`100%` speed preservation). Verified causal venom Δ = **`+0.957`** (`ON=+0.366` vs `OFF=-0.591`).
+4. **`CELL_ARMOR` & Coral Reefs (Lateral Parachute Bug & `7×` Washout Lock-In):**
+   - *Diagnosis:* Lateral/bilateral `CELL_ARMOR` bonds entered `galerkin_rod_pass` perpendicular to motion (`g_perp = 8.0`), dropping `2H+2ARM` speed `96%` (`328 → 14 px`). Meanwhile, `kill_organism` & `predation` bypassed the Coral Shelf biome cap, and `step_chemistry` skipped both diffusion AND washout `85.7%` of the time at `mat = 24`, turning the Coral Shelf into a `7×` nutrient compost pile that locked `N = 1440 / Pr = 0%`.
+   - *Fix:* Exclude `cb->side != 0` & off-axis armor from perpendicular rod drag, enforce `world_matrix_cap_at` (`0` outside Coral Shelf, `1..24` inside) in all 3 matrix writers, and separate reef **diffusion** trapping (`mat / (mat + 12)`) from chemical **washout** (always runs at exact `1/2048`).
+5. **Trophic Stability & Machine-Epsilon Kahan Ledger:**
+   - Added Holling Type II predator satiation (`atk->E >= atk_e_max`), Lindeman trophic conversion (`spec_eff <= 0.62`, `raw_dmg = 18 + 22*bite`), realistic apex jaw metabolism (`maint = 2.4×`, `jaw_work = 0.028`), closed the `C0 → C6` fake-carrion fermentation shortcut (`prod_b = (b == 6 && a < 5) ? 7 : b`), moderated `SHOCK_UPWELLING` (`25%` of non-cradle wisps at `2×`), matched `root_build_e` to `(double)(float)cell_type_mass_val(...)`, and added runtime Kahan compensated summation (`ledger_H_comp`, `ledger_S_comp` outside `EnergyLedger` → zero `.emb` format change) eliminating floating-point absorption drift at `H ~ 3×10⁸` (`rel_d = 1.53 × 10⁻¹⁶` over `100k` steps / `89,343` births!).
+
+### 16.2 Iterative Ablation Log (`v6.7` Campaign)
+| Iteration | Key Change Tested | Outcome / Finding |
+|---|---|---|
+| `Screens 1–4` (`1M`) | Bare `g_par` & `out[7]` rudder sweeps | High `g_par >= 0.05` & `H=2` `b_out[7]` drift stalled `2H`; fixed by `g_par=0.012` & `H>2`-only rudder. |
+| `Screen 5` (`1M`) | Fixed `TOXIN` kin-bump + `FIN` `gn_d=1.45*sp` | `AH2=78–89%` (3/3), `TOX=45%`, `BRN=24–30%`, `FIN=93%` (`s303`), `ARM=15%`; exposed 84% backward-eye bug. |
+| `v6.7a–c` (`2M` partial) | Anatomical gaze + gamma-efferent + stiff `FIN` / cheap `ARM` | Gamma-efferent flipped `EYE+BRAIN` to `s=+0.372`; stiff `FIN` caused `1H+FIN` hijack (`AH1=93%`); cheap `ARM` + uncapped `kill_organism` caused `N=1440 / Rf=76%` lock-in. |
+| `v6.7d–e` (`2M` full 3-seed) | Biome cap on calcification + midpoint `ARM`/`FIN` + zero-DC `BRAIN` | **Zero extinctions (`3/3`)**, **`s202` de-novo visual tectum (`EYE=70%, BRN=71%, s_eye_ko=+0.347, s_brn_ko=+0.409`)**, `s303` `EYE=88%`, `ARM=98%`, `FIN` genuine (`+123.7%` speed, `s=+0.178`), `s101` 16-cell `0→6+6→7` whales (`minN=19`, `TOX Δ=+0.957`). |
+| `v6.7f–i` (`2M` partial) | Washout separation + Lighthill fin-fold + `0→6` fix + Lindeman `spec_eff` | Eliminated `N=1440` reef lock-in (`s202: ARM=79%, N=315, Pr=14%`) and unlocked `2H` fin-fold (`s202: FIN=49%, 4G2M2F(2H):25%`); early `1G` predator overshoot on `s303` diagnosed & fixed by apex `CELL_JAW` metabolism (`2.4×`). |
+| **`v6.7j` (Final 3-Seed 2M)** | **All fixes combined (`world.c` final)** | **All 3 seeds survive `2M` (`minN = 82–322`), zero reef lock-in, `AH2 = 92–98%`, all 5 organs `>= 15%` in `>= 2/3` seeds, `10/10` unit tests PASS.** |
+
+### 16.3 Final 3-Seed × 2,000,000-Step Validation Results (`v6.7j`)
+| Metric (`2,000,000` steps, `2×`, `v5_flags = 61`) | Seed `101` (`bench_2m_v67j_logs/s101.log`) | Seed `202` (`bench_2m_v67j_logs/s202.log`) | Seed `303` (`bench_2m_v67j_logs/s303.log`) |
+|---|---:|---:|---:|
+| Survival / `minN_trough` / Final `N` | **Zero ext.** / `minN = 168` / `N = 1440` | **Zero ext.** / `minN = 82` / `N = 698` | **Zero ext.** / `minN = 322` / `N = 883` |
+| Generations / Births / Predation Kills | `1,587` / `1.56M` / `672,197` | `2,520` / `1.75M` / `1,182,413` | `1,859` / `1.67M` / `1,052,704` |
+| Shocks Survived / Reef Cover `Rf` | `8` / `26%` (capped to Coral Shelf) | `8` / `29%` (capped to Coral Shelf) | `7` / `29%` (capped to Coral Shelf) |
+| Final `AH2` / `CPG` | **`98%`** / **`100%`** | **`92%`** / **`98%`** | **`92%`** / **`100%`** |
+| Active Predation `Pr` (range / final) | `1–7%` (`Ob` up to `6%`) / `1%` | **`7–24%`** (`Ob` up to `9%`) / **`9.5%`** | **`4–15%`** (`Ob` up to `3%`) / `1.5%` |
+| **`EYE` (peak / wave)** | **`17%`** (`400k`), **`16%`** (`1.8M`), `10%` (`1M`) | **`26%`** (`600k`), **`23%`** (`400k`), `8%` (`1.6M`) | **`16%`** (`1.4M`, `2G2M2E1A(2H):12%`) |
+| **`ARMOR` (peak / final)** | **`99%`** / **`99%`** | **`99%`** / **`99%`** | **`100%`** / **`99%`** |
+| **`FIN` (peak / final)** | **`49%`** (`1.4M`), **`38%`** (`1.2M`) / `5%` | **`10%`** (`200k`), `6%` (`1.2M`) / `4%` | **`24%`** (`1.8M`, `2G2M1A1F(2H):22%`) / `2%` |
+| **`BRAIN` (peak / final)** | **`42%`** (`2M`, `H = 2.9`) / **`42%`** | **`29%`** (`600k`), `13%` (`1.6M`) / `1%` | `9%` (`1.2M`) / `4%` |
+| **`TOXIN` (peak / final)** | **`59%`** (`2M`), `19%` (`1M`) / **`59%`** | **`34%`** (`2M`), `19%` (`1.4M`) / **`34%`** | **`25%`** (`1.2M`), `20%` (`400k`) / **`15%`** |
+| Adjacent `200k` Shifts (`dir / coex / rev`) | `3 / 0 / 2` (`2M vs 0k = +0.245`) | `2 / 0 / 4` (`2M vs 0k = +0.712`) | `4 / 3 / 2` (`2M vs 0k = +0.233`) |
+| Causal Knockouts (`s_rec` / `PureCPG → Sens0KO`) | `champ 125.5 → 0.0` (`∞` drop) | **`s_rec=+0.527`**, `s_brn_ko=+0.125`, `s_eye_wired=+0.019`, **`281.0 → 24.0` (`783.7 → 14.5`)** | **`s_rec=+0.538`**, **`132.5 → 55.6` (`RecKO 27.7`, champ `752.9`)** |
+| Forensic `FIN` Ablation (Intact vs Finless) | **`53.3 vs 22.5 px (+136.9%, n=72)`** | **`437.5 vs 127.2 px (+243.9%, n=26, u=0: 0.022)`** | `n=14` (`u=0: 0.018`) |
+| Exact Energy Ledger `rel\|dE\|` (`2M` steps) | **`6.79 × 10⁻¹⁰`** | **`5.35 × 10⁻¹⁰`** | `4.17 × 10⁻⁹` pre-Kahan; post-Kahan **`rel_d = 1.53 × 10⁻¹⁶`** (`-1.19e-7` over `100k` steps / `89,343` births!) |
+
+### 16.4 Forensic Dossier: Most Interesting Evolved Creatures (`v6.7e` & `v6.7j`)
+1. **De-Novo Approach-Food / Flee-Predator Visual Brain (`v6.7e s202`, `Org #2134168`, Gen `3,849`, `2G2M2E1B(2H)` — `57%` of population):**
+   - *Snapshot:* `snapshots/bench2m_v67e_s202_t2000k.emb` (`N = 406, minN = 68, Pr = 14%, EYE = 70%, BRN = 71%, TOX = 21%, rel|dE| = 3.70e-10`).
+   - *Body Plan (`7` cells, `H = 4`):* `[0:MUS] → [1:MUS] → [2:2×GUT(0→1)] + [3:2×EYE(pb=95, ang=+0.99)] + [4:BRN]`.
+   - *Evolved Circuit:* Clean division of labor between a spinal proprioceptive CPG on `h[0..1]` (`Pr = -3.96 / +3.46`, `H0 = +1.69, H1 = +2.89`; `PureCPG = 963.9 px → Sens0KO = 8.1 px`, `119×` drop) and a **supraspinal optic tectum in `h[3]`**: opponent proximity `eΔ = -3.10` + opponent wisp/tag `tΔ = +2.30` driving the reticulospinal rudder `Rd = -2.06` (`274/274` = `100%` wired, `mean |w_eye| = 12.74, mean |w_rd| = 2.50`). Steers *toward* food wisps (`tΔ > 0`) and *hard away* from approaching foreign predators (`eΔ > 0, tΔ < 0`).
+   - *Causal Proof:* Live ecosystem knockouts **`s_eye_ko = +0.347`**, **`s_brn_ko = +0.409`**, **`s_rec = +0.809`** (plus solo `BRAIN H2-KO = +0.155`), coexisting with venomous `4H` predators (`2G2M2J1T(4H): 15%`).
+2. **Armored Venomous Two-Stage-Gut Leviathan Whales (`v6.7e s101`, `Org #198760`, Gen `1,384`, `4G2M1E3J2A1F3T(2H)` — `83%` of population):**
+   - *Snapshot:* `snapshots/bench2m_v67e_s101_t2000k.emb` (`N = 35, c = 16.0, rel|dE| = 1.14e-11`).
+   - *Anatomy & Trophic Engine:* A `16`-cell armored, venomous omnivore-predator wearing two heavy armor plates (`pa = 4, 6`), three toxin glands (`pot = 2, 2, 6`; causal venom Δ = **`+0.957`**), three jaws, and an internal **two-stage digestive tract**: one `GUT(0→6)` fermentation shortcut excreting `C6` straight onto its own tile, immediately consumed by three `GUT(6→7)` carrion guts sharing the `gkey = 64` carnivore pool (`meanChemE = 550.4, meanPredE = 79.6, meanAge = 909`). Verified `PureCPG = 142.9 → Sens0KO = 23.2` (`6.2×` drop); inspired the `v6.7f` fix routing plant fermentation shortcuts to inert `C7` waste instead of fake carrion `C6`.
+3. **Armored Fin-Fold Venomous "Manta Ray" (`v6.7j s202`, `Org #1748398`, Gen `2,507`, `8` cells, `age = 2,546`):**
+   - *Snapshot:* `snapshots/bench2m_v67j_s202_t2000k.emb` (`N = 698, minN = 82, AH2 = 92%, Pr = 9.5%, ARM = 99%, TOX = 34%`).
+   - *Body Plan:* Armored ostracoderm head shield (`n0: ARM pa=1`) flanked by paired Lighthill fin-folds (`n4: 2×FIN`), muscular spine (`n1: MUS`) carrying bilateral `C1→C2` cross-feeding guts (`n2: 2×GUT`) and paired `pot = 7` venom glands (`n3: 2×TOX`), swimming at `437.5 px` intact vs `127.2 px` finless (**`+243.9%` fin-fold speed boost**, `u = 0: 0.022`).
+4. **Armored Reef Shark (`v6.7j s202`, `Org #1748310`, Gen `2,295`, `5` cells, `ePred = 962.9, eChem = 1078.0`):**
+   - *Body Plan:* Armored nose shield (`n0: ARM pa=4`) → muscular neck (`n1: MUS`) → forward jaw (`n2: JAW pb=5`) → bilateral carrion-scavenging guts (`n3: 2×GUT(6→7)`), hunting armored reef dwellers inside `Rf = 29%` Coral Shelf reefs while staying immune to reef drag (`bulky_unarmored = false`).
+5. **Brainy + Venomous `3H` Armored Cruiser (`v6.7j s101`, `Org #1551324`, Gen `1,534`, `7` cells, `H = 4, age = 3,472`):**
+   - *Snapshot:* `snapshots/bench2m_v67j_s101_t2000k.emb` (`AH2 = 98%, ARM = 99%, TOX = 59%, BRN = 42%`).
+   - *Body Plan:* Armored head (`n0: ARM`) → twin serial muscles (`n1: MUS, n2: MUS`, `5` hinges) → bilateral `C3→C4` deep cross-feeding guts (`n3: 2×GUT`), midline `CELL_BRAIN` (`n4`), and `pot = 5` toxin gland (`n5`), living `3,472` steps (`eChem = 1,154 E`).

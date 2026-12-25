@@ -239,6 +239,8 @@ typedef struct {
     int next_shock_step; // Step count at which next aperiodic shock begins
     int shock_param;     // Context param (upwelling chem 1/2, bleach quadrant 0..3, storm sign)
     int total_shocks;    // Cumulative shocks triggered
+    double ledger_H_comp; // Kahan compensation for w->ledger.H (zero snapshot layout change!)
+    double ledger_S_comp; // Kahan compensation for w->ledger.S (zero snapshot layout change!)
 } World;
 
 #define MATRIX_POT    1LL

@@ -490,12 +490,12 @@ int main(int argc, char **argv) {
                 genome_compute_hashes(&plus_eye_raw[k]);
             }
 
-            // (A2) Pre-wired stereo EYE (steers toward glowing wisps via tag_L/tag_R on output 1!)
+            // (A2) Pre-wired stereo EYE + BRAIN (steers toward glowing wisps via opponent sens[4]=tag_L-tag_R on supraspinal rudder out[7]!)
             plus_eye_wired[k] = plus_eye_raw[k];
-            // Wire hidden unit 1 (or 0) to steer toward oasis/wisp glow (sens[4]=tag_L, sens[5]=tag_R)
-            plus_eye_wired[k].w_in[1][4] += 2.2f;
-            plus_eye_wired[k].w_in[1][5] -= 2.2f;
-            plus_eye_wired[k].w_out[1][1] += 1.8f;
+            if (plus_eye_wired[k].n_hidden < 4) plus_eye_wired[k].n_hidden = 4;
+            plus_eye_wired[k].tau[2] = 0.8f;
+            plus_eye_wired[k].w_in[2][4] = 3.0f;
+            plus_eye_wired[k].w_out[7][2] = -2.2f;
 
             // (B) Fresh CELL_BRAIN added to root (+2 zeroed hidden units -> measures pure upfront cost of BRAIN!)
             plus_brn[k] = fin->genomes[k];
