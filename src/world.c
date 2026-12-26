@@ -919,6 +919,9 @@ void world_trigger_shock(World *w, int shock_type, int duration) {
     w->shock_type = shock_type;
     if (shock_type == SHOCK_NONE) {
         w->shock_timer = 0;
+        if (w->next_shock_step <= w->step_count) {
+            w->next_shock_step = w->step_count + 140000 + (int)(xorshift32(&w->rng) % 160000u);
+        }
         return;
     }
     w->shock_timer = (duration > 0) ? duration : (8000 + (int)(xorshift32(&w->rng) % 7000u));
