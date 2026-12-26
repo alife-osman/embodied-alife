@@ -456,3 +456,27 @@
 5. **Brainy + Venomous `3H` Armored Cruiser (`v6.7j s101`, `Org #1551324`, Gen `1,534`, `7` cells, `H = 4, age = 3,472`):**
    - *Snapshot:* `snapshots/bench2m_v67j_s101_t2000k.emb` (`AH2 = 98%, ARM = 99%, TOX = 59%, BRN = 42%`).
    - *Body Plan:* Armored head (`n0: ARM`) → twin serial muscles (`n1: MUS, n2: MUS`, `5` hinges) → bilateral `C3→C4` deep cross-feeding guts (`n3: 2×GUT`), midline `CELL_BRAIN` (`n4`), and `pot = 5` toxin gland (`n5`), living `3,472` steps (`eChem = 1,154 E`).
+
+---
+
+## 17. Engine v6.9 Scale & Morphology (`3H–5H` Anguilliform Eels, Positional Armor & Carrying Capacity)
+
+**Date:** 2026-12-25  
+**Motivation:** Following a 3-arm Shock A/B/C screen (`SHK=STRONG` triggered mass extinction on `s101` while still allowing `N > 1,000` reef packing on `s202/s303`, whereas unarmored `off_s202` at `N = 453` erupted into `EYE = 46%, BRN = 82%, FIN = 35%, TOX = 67%`), we implemented three pure-physics Scale & Morphology upgrades alongside positional armor & carrying-capacity calibration:
+
+1. **Slender-Body Wake Drafting & Reynolds Fineness (`galerkin_rod_pass` + Stokes drag):** Interior inline spine vertebrae (`nb_cnt == 2, cos < -0.45`) pay streamlined skin friction (`0.42×` Stokes drag, `0.65×` inline `g_par`) and gain modest slender-body normal thrust scaling (`1.00×` on `1H/2H` up to `1.42×` on `5H`).
+2. **Distributed Multi-Hinge Proprioception & Lamprey Spinal Relay:** `sens[0]` blends anterior + mid-body bends (`0.72·bend[0] + 0.28·bend[1]`) on `3H+` bodies; midline posterior hinges (`act_hi >= 2`) relay upstream curvature (`0.62·tanh(2.6·prev_act_bend)`) strictly gated by upstream neural drive (`u = 0 → 0.0 px` exact stillness); `CELL_MUSCLE` additions/flips reset `mirror = 0` and stagger phase channels.
+3. **Size-Structured Predation & Allometric Scaling:** Bite momentum/gape scales smoothly by `(M_atk / M_vic)^0.45` (`[0.45, 1.75]`); Kleiber's Law (`M^0.78` cell maintenance, `M^0.25` lifespan up to `1.5×`, sub-linear large-body egg threshold above `5` cells) enables larger `6–14`-cell bodies without stalling r-selection.
+4. **Positional Armor & Carrying Capacity:** `pa = 1` armor floor (`mass = 1.01`, `drag = 1.20×`), positional bite protection (`2.35× local` plate vs `0.16× flank`), per-cell reef crevice drag (`1 - 0.80·arm_frac`), narrower Coral Shelf (`bw[1] > 0.30, mat/(mat+18)`), and `maint_base = 0.052`.
+
+### Hydrodynamic Verification (`500` steps, Pure Neural CPG) & `1M` De-Novo Screening
+| Serial Body Plan | Displacement | Efficiency | Ledger / Invariants |
+|---|---:|---:|---|
+| `1H` (`3` cells) | `1.0 px` | `0.02 px/E` | Exact Purcell Scallop Theorem (`0.00e+00`) |
+| `2H` (`4` cells) | `343.1 px` | `6.66 px/E` | `dt/2 = 0.52%`, `10/10` unit tests PASS |
+| `3H` (`5` cells) | **`555.1 px`** (`+62%`) | **`9.59 px/E`** | `4.37 × 10⁻¹¹` |
+| `4H` (`6` cells) | **`704.6 px`** (`+105%`) | **`11.04 px/E`** | `0.00e+00` (`u = 0`: **`0.0 px`**) |
+| `5H` (`7` cells) | **`820.3 px`** (`+139%`) | **`11.81 px/E`** | `1.46 × 10⁻¹⁰` |
+
+- **`v6.9 s101` (`1M`, `bench_v69_logs/s101.log`):** Zero `1,440` cap-hitting (`N = 116–439`), evolved `c = 7.1`-cell **`2G4M(3H): 35%`, `2G4M1T(3H): 17%`, and `2G4M2J1T(5H): 11%`** (`FIN` peaked `89%`, `TOX = 49%`, `6/10` directional shifts, **`PureCPG = 1,173.1 px → Sens0KO = 20.7 px`**, **`rel|dE| = 0.000e+00`**).
+- **`v6.9b s101` (`1M`, `bench_v69_logs/v69b_s101.log`):** Peaked at **`N = 405, c = 7.6, H = 2.9, EYE = 89%, BRN = 45%, FIN = 47%, TOX = 34%, Pr = 12%`** (`2G2M2E2F1T(2H): 26%`, `2G2M2E1B(2H): 23%`, `2G1M2E1J1B(2H): 7%`), finishing at `N = 601, FIN = 82%, s_eye_ko = +0.229`, beating both hand-tuned founders (`s_fswim = -0.652, s_fpred = -0.632`), **`rel|dE| = 1.72 × 10⁻¹⁶`**.
