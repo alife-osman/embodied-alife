@@ -18,22 +18,29 @@
     - **Trophic Stability:** Added Lindeman trophic conversion (`spec_eff <= 0.62`), Holling Type II `e_max` predator satiation, apex `CELL_JAW` metabolic demand, and closed the `C0 → C6` fake-carrion fermentation shortcut.
   - Validated across 3 independent `2M`-step `2×` seeds (`101, 202, 303`): zero extinctions (`minN = 82–322`), zero reef lock-in, `AH2 = 92–98%`, pure neural CPG verified, all 5 organs `>= 15%` in at least `2/3` seeds, `10/10` unit tests PASS (`-Wall -Wextra` zero warnings).
 
-- [x] **True Serial Multi-Hinge (`3H–5H`) Anguilliform Eels & Distributed Proprioception (v6.9):**
-  - Slender-body wake drafting (`0.42×` Stokes drag + `0.65×` tangential skin friction on inline interior spine vertebrae + Reynolds fineness thrust scaling `1.00–1.42×` for `2H → 5H`), distributed brain proprioception (`0.72·bend[0] + 0.28·bend[1]`), neural-gated lamprey spinal mechanosensory relay on midline posterior hinges (`act_hi >= 2`, exact `0.0 px` stillness at `u = 0`), Hox/mutation muscle phase staggering, size-structured predation gape/momentum (`(M_atk/M_vic)^0.45`), Kleiber's Law `M^0.78` maintenance + `M^0.25` allometric lifespan + sub-linear large-body egg provisioning (`1H=1.0 px, 2H=343, 3H=555, 4H=705, 5H=820 px`, `dt/2 = 0.52%`).
-- [x] **Strictly Positional Armor & Carrying-Capacity Calibration (v6.9):**
-  - Raised `pa = 1` armor above soft tissue (`mass = 1.01`, `drag = 1.20×`), shifted bite protection strongly positional (`2.35× local` plate vs `0.16× flank`), replaced the binary `!has_armor` reef VIP pass with per-cell reef crevice drag (`1 - 0.80·arm_frac`), narrowed Coral Shelf (`bw[1] > 0.30`, `mat/(mat+18)`), and nudged Kleiber `maint_base` (`0.045 → 0.052`) so `N` stays well below `MAX_ORGS = 1,440` with faster Darwinian turnover and smoother viewer FPS.
+- [x] **True Serial Multi-Hinge (`3H–5H`) Anguilliform Eels & Distributed Proprioception (v6.9–v6.9.1):**
+  - Slender-body wake drafting (`0.42×` Stokes drag + `0.65×` tangential skin friction on inline interior spine vertebrae + Reynolds fineness thrust scaling `1.00–1.42×` for `2H → 5H`), distributed brain proprioception (`0.72·bend[0] + 0.28·bend[1]`), neural-gated lamprey spinal mechanosensory relay on midline posterior hinges (`act_hi >= 2`, exact `0.0 px` stillness at `u = 0`), Hox/mutation muscle phase staggering, size-structured predation gape/momentum (`(M_atk/M_vic)^0.38` capped `[0.50, 1.25]`), Kleiber's Law `M^0.78` soma maintenance + `M^0.25` allometric lifespan + sub-linear large-body egg provisioning, and `O(H²)` upkeep for 3+ stacked brains (`1H=1.0 px, 2H=343, 3H=555, 4H=705, 5H=820 px`, `dt/2 = 0.52%`; 3-seed `2M` benchmark verified `0.000e+00`–`9.64e-16` ledger, zero `1,440` cap-hitting, `s_rec = +1.431`, `3H–8H` eels & sharks).
+- [x] **Strictly Positional Armor & Carrying-Capacity Calibration (v6.9–v6.9.1):**
+  - Raised `pa = 1` armor above soft tissue (`mass = 1.03`, `drag = 1.21×`), shifted bite protection strongly positional (`2.35× local` plate vs `0.18× flank`), lowered streamlined tangential rod drag (`0.0045 * arm_pa`, new armor `pa = 2`), replaced the binary `!has_armor` reef VIP pass with per-cell reef crevice drag (`1 - 0.85·arm_frac`), narrowed Coral Shelf (`bw[1] > 0.30`, `mat/(mat+18)`), and nudged Kleiber `maint_base` (`0.045 → 0.052`) — achieving sustained `21–63%` armor polymorphism and zero `1,440` cap-hitting across `2M` steps.
 
-## Interactions & Behavioral Coevolution (Future)
+## Future Frontiers — Next Qualitative Leaps in Complexity
+- [ ] **Physical Latching, Symbiosis & Coloniality:**
+  - Allow jaws or adhesive hook cells to form temporary physical spring-bonds onto reefs (anchored filter-feeders resisting Gyre currents/storms) or onto other organisms — unlocking **ectoparasites riding large swimmers**, **predatory grappling/constriction**, **cleaner-fish symbiosis**, and **emergent colonial super-organisms (siphonophores)**.
+- [ ] **Active Bioluminescent Signaling, Deception & Sociality (`out[5]`):**
+  - Let brains dynamically modulate a visual beacon/glow on their `surface_tag` channel (and/or emit chemical pheromones) — enabling **anglerfish lures, warning/distraction flashes, Batesian/Müllerian mimicry, and schooling or pack-hunting coordination** (giving `H = 6–8` brains genuinely game-theoretic tasks).
+- [ ] **Lifetime Learning (Reward/Pain-Modulated Hebbian Synaptic Plasticity):**
+  - Add lightweight neuromodulated Hebbian weight updates driven by feeding gain (`+dE`) and pain (`pain_accum`) with homeostatic decay toward the inherited genome weights — enabling within-lifetime associative learning (e.g., learning to avoid venomous mimics or track a shock-shifted upwelling nutrient tier, unlocking the **Baldwin effect**).
+- [ ] **Optional Concave Reef-Raider Armor Curve & Late-Shock Extinction Guard:**
+  - If desired for future tuning, test a mild concave reef-abrasion shield (`min(1, 2.5 * arm_frac)`) so 1–2 nose plates let armored sharks raid deep Coral Shelf refuges, plus a gentle unarmored-ocean shock buffer to prevent rare late `Rf = 0%` shock-predator overshoots (`v6.9.1 s101` at `t = 1.4M→1.6M`).
+
+## Completed Interactions & Ecological Systems
 - [x] **Selective Environmental Shocks / Catastrophes (Punctuated Equilibrium, v5.3 `V5_SHOCKS`):**
   - Aperiodic recoverable upheavals (`140k–300k` steps apart, lasting `18k–32k` steps) + live viewer trigger buttons (`⚡ Storm`, `🌋 Upwell`, `🪸 Bleach`, `Calm`) and HUD countdown:
     - **Super-Storm / Current Reversal:** `2.5×` reversed Gyre currents + scouring.
     - **Chemical Upwelling Shift:** Non-cradle inflow shifts `C0 → C1/C2` (exact `I` ledger).
     - **Reef Bleaching / Relocation:** Rapid coral dissolution (`100% → Heat H`) in one quadrant while blooming nutrients in the opposite quadrant.
 - [x] **Creature-Emitted Toxins & Aposematic Warning Colors (Chemical Defense / Venom / Allelopathy, v5.3 `V5_TOXIN` / `CELL_TOXIN`):**
-  - Energy-conserving short-lived toxin plume (`TOXIN_POT = 2`, ~24-step decay `100% → Heat H`), active (`out[5]`) + pain-reflex emission, contact venom jolt on predation bite, kin-tag immunity (`Hamming <= 2`), foreign-toxin sensory channel (`sens[0]`), and neon-magenta viewer plume/cell rendering.
-- [ ] **New organism-to-organism interactions (`out[5]` Bioluminescence & Parasitic/Reef Latching):**
-  - **Bioluminescent signaling/lures (`out[5]`):** Let organisms actively modulate a visual beacon/glow on their `surface_tag` channel (enabling anglerfish lures, warning flashes, schooling signals, and active aggressive mimicry).
-  - **Physical adhesion / latching:** Allow jaws or adhesive hooks to latch onto larger hosts (true ectoparasites riding whale-grazers!) or anchor onto coral reefs against currents.
+  - Energy-conserving short-lived toxin plume (`TOXIN_POT = 2`, ~24-step decay `100% → Heat H`), voluntary (`out[4]`) + pain-reflex emission, pre-bite contact venom recoil, kin-tag immunity (`Hamming <= 2`), foreign-toxin sensory channel, and spiky aposematic nematocyst star viewer rendering.
 
 ## Future Architecture — Cross-Platform Synthesis
 - [ ] **Combinatorial Flow-Lenia (Modular CTRNN-Modulated `porg`):** Combine Flow-Lenia's continuous soft-matter morphogenesis/individuality with `embodied-alife`'s combinatorial organ-graph + neural control:
