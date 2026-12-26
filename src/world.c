@@ -270,7 +270,7 @@ static int blueprint_total_cells(const Genome *g) {
 static inline double cell_type_mass_val(int8_t type, uint8_t param_a) {
     if (type == CELL_ARMOR) {
         int pa = (param_a < 1) ? 3 : (param_a > 6 ? 6 : (int)param_a);
-        return 0.90 + 0.11 * (double)pa; // Calcified dermal carapace (1.01 thin .. 1.56 heavy -> honest Turtle vs Gazelle!)
+        return 0.92 + 0.11 * (double)pa; // Calcified dermal carapace (1.03 thin .. 1.58 heavy -> honest Turtle vs Gazelle!)
     }
     if (type == CELL_FIN) {
         int sp = (param_a < 1) ? 4 : (param_a > 8 ? 8 : (int)param_a);
@@ -1348,7 +1348,7 @@ static void mutate_genome(World *w, Genome *g) {
                     nb.param_b = (uint8_t)fminf(CHEM_K - 1, nb.param_a + 1);
                 }
             } else {
-                nb.param_a  = (t == CELL_ARMOR) ? 3
+                nb.param_a  = (t == CELL_ARMOR) ? 2
                             : (t == CELL_FIN)   ? (uint8_t)(1 + (xorshift32(&w->rng) & 7u))
                             : (t == CELL_TOXIN) ? g->surface_tag
                             : (t == CELL_JAW)   ? (uint8_t)(g->surface_tag ^ (1u << (xorshift32(&w->rng) & 7u)))
@@ -1426,7 +1426,7 @@ static void mutate_genome(World *w, Genome *g) {
                     g->nodes[idx].param_a = (uint8_t)(xorshift32(&w->rng) % (CHEM_K - 1));
                     g->nodes[idx].param_b = (uint8_t)((g->nodes[idx].param_a + 1 < CHEM_K) ? g->nodes[idx].param_a + 1 : CHEM_K - 1);
                 } else if (nt == CELL_ARMOR) {
-                    g->nodes[idx].param_a = 3;
+                    g->nodes[idx].param_a = 2;
                 } else if (nt == CELL_FIN) {
                     g->nodes[idx].param_a = (uint8_t)(1 + (xorshift32(&w->rng) & 7u));
                     g->nodes[idx].param_b = (uint8_t)(1 + (xorshift32(&w->rng) & 7u));
@@ -1945,7 +1945,7 @@ static inline void galerkin_rod_pass(const World *w, Organism *o, float h, const
         if (cb->type == CELL_ARMOR) arm_pa += (float)((cb->param_a < 1) ? 3 : (cb->param_a > 6 ? 6 : cb->param_a));
         float len_re = 1.0f + 0.14f * fminf(4.0f, (float)(n_inline_verts > 1 ? (n_inline_verts - 1) : 0));
         float draft_p = (inline_vert && inline_vert[b->a] && inline_vert[b->b]) ? 0.65f : 1.0f;
-        float gp   = (0.012f * draft_p + 0.011f * arm_pa + 0.0004f * fin_eff) * rm;
+        float gp   = (0.012f * draft_p + 0.0045f * arm_pa + 0.0004f * fin_eff) * rm;
         float gn_d = (8.0f * len_re + 2.8f * fin_eff) * rm;
         float p11 = ma + (1.0f / 3.0f) * h * gp, p12 = (1.0f / 6.0f) * h * gp, p22 = mb + (1.0f / 3.0f) * h * gp;
         float pid = 1.0f / (p11 * p22 - p12 * p12);
@@ -2327,7 +2327,7 @@ static void step_physics_and_predation(World *w) {
                                     }
                                     double eff_armor = (local_armor > 0.0f)
                                         ? (2.35 * (double)local_armor)
-                                        : (0.16 * (double)org_armor);
+                                        : (0.18 * (double)org_armor);
                                     // Defensive Nematocyst / Contact Venom check BEFORE bite completes:
                                     // Biting non-kin CELL_TOXIN triggers immediate jaw recoil (partial damage reduction + Newton-3rd-law separation + venom burn)!
                                     int max_pot = 0;
@@ -2354,7 +2354,7 @@ static void step_physics_and_predation(World *w) {
                                     double vic_struct = org_struct_energy(w, vic);
                                     double atk_m = org_struct_energy(w, atk) / (double)w->cfg.e_build;
                                     double vic_m = vic_struct / (double)w->cfg.e_build;
-                                    double gape_mult = (double)clampf((float)pow(atk_m / fmax(1.0, vic_m), 0.45), 0.45f, 1.75f);
+                                    double gape_mult = (double)clampf((float)pow(atk_m / fmax(1.0, vic_m), 0.38), 0.50f, 1.25f);
                                     double raw_dmg = (18.0 + 22.0 * clampf(bite, 0.0f, 1.0f)) * carn_alloc * gape_mult
                                                    / (1.0 + eff_armor + eff_venom + reef_cover);
                                     double recoil = 0.35 + 0.40 * (double)local_armor + 0.06 * (double)org_armor
@@ -2571,13 +2571,13 @@ static void step_physics_and_predation(World *w) {
                             if (mat < 6) {
                                 rmult[k] = 1.0f + 0.03f * (float)mat;
                             } else {
-                                float cell_exp = (c->type == CELL_ARMOR) ? 0.0f : (1.0f - 0.80f * arm_frac);
+                                float cell_exp = (c->type == CELL_ARMOR) ? 0.0f : (1.0f - 0.85f * arm_frac);
                                 rmult[k] = bulky_body
                                     ? (1.0f + 0.05f * (float)mat + cell_exp * (0.15f + 0.18f * (float)(mat - 5)))
                                     : (1.0f + 0.05f * (float)mat);
                             }
                             if (bulky_body && c->type != CELL_ARMOR && mat >= 10) {
-                                float wall_push = 0.35f * (1.0f - 0.80f * arm_frac);
+                                float wall_push = 0.35f * (1.0f - 0.85f * arm_frac);
                                 int64_t mxp = w->matrix[gy * gn + ((gx + 1) & gmask)];
                                 int64_t mxm = w->matrix[gy * gn + ((gx - 1) & gmask)];
                                 int64_t myp = w->matrix[((gy + 1) & gmask) * gn + gx];
@@ -2812,7 +2812,7 @@ static void step_physics_and_predation(World *w) {
                                      : (c->type == CELL_EYE)   ? 0.20f
                                      : (c->type == CELL_TOXIN) ? 0.30f
                                      : (c->type == CELL_CILIA) ? 0.50f
-                                     : (c->type == CELL_ARMOR) ? (1.02f + 0.18f * (float)((c->param_a < 1) ? 3 : (c->param_a > 6 ? 6 : c->param_a)))
+                                     : (c->type == CELL_ARMOR) ? (1.05f + 0.16f * (float)((c->param_a < 1) ? 2 : (c->param_a > 6 ? 6 : c->param_a)))
                                      : (c->type == CELL_JAW)   ? (1.0f + jaw_drag_add) : 1.0f;
                         float c_drag = 0.0080f * c->radius * base_d * (inline_vert[k] ? 0.42f : 1.0f) * rmult[k];
                         float damp = 1.0f / (1.0f + dt_sub * c_drag * inv_m);
@@ -3263,16 +3263,22 @@ static void step_ecology(World *w) {
             }
         }
 
-        // 2. Maintenance cost -> Heat H (Kleiber's Law allometric scaling M^0.78 for multicellular bodies > 4 cells!)
-        double cell_maint = 0.0;
+        // 2. Maintenance cost -> Heat H (Kleiber's Law M^0.78 on structural soma; apex jaws & O(H^2) stacked brains stay un-discounted!)
+        double cell_maint = 0.0, special_maint = 0.0;
+        int brn_seen = 0;
         for (int k = 0; k < o->n_cells; k++) {
             PhysCell *c = &w->cells[o->cell_ids[k]];
             double cm = (double)w->cfg.maint_cell;
             if (c->type == CELL_ARMOR)  cm *= (0.74 + 0.10 * (double)c->param_a);
-            if (c->type == CELL_JAW)    cm *= 2.4;
+            if (c->type == CELL_JAW)    { special_maint += cm * 2.4; continue; }
             if (c->type == CELL_MUSCLE) cm *= 1.15;
             if (c->type == CELL_EYE)    cm *= 0.12;
-            if (c->type == CELL_BRAIN)  cm *= 0.25;
+            if (c->type == CELL_BRAIN)  {
+                double bmult = (brn_seen == 0) ? 0.25 : (brn_seen == 1 ? 0.55 : (0.25 + 0.35 * (double)(brn_seen * brn_seen)));
+                brn_seen++;
+                special_maint += cm * bmult;
+                continue;
+            }
             if (c->type == CELL_FIN) {
                 int sp = (c->param_a < 1) ? 4 : (c->param_a > 8 ? 8 : (int)c->param_a);
                 int st = (c->param_b < 1) ? 3 : (c->param_b > 8 ? 8 : (int)c->param_b);
@@ -3286,7 +3292,7 @@ static void step_ecology(World *w) {
             cell_maint += cm;
         }
         double kleiber = (body_mass_eq > 4.0) ? fmax(0.68, pow(4.0 / body_mass_eq, 0.22)) : 1.0;
-        double maint = (double)w->cfg.maint_base + cell_maint * kleiber;
+        double maint = (double)w->cfg.maint_base + cell_maint * kleiber + special_maint;
         o->E -= maint;
         ledger_add_H(w, maint);
 

@@ -480,3 +480,22 @@
 
 - **`v6.9 s101` (`1M`, `bench_v69_logs/s101.log`):** Zero `1,440` cap-hitting (`N = 116–439`), evolved `c = 7.1`-cell **`2G4M(3H): 35%`, `2G4M1T(3H): 17%`, and `2G4M2J1T(5H): 11%`** (`FIN` peaked `89%`, `TOX = 49%`, `6/10` directional shifts, **`PureCPG = 1,173.1 px → Sens0KO = 20.7 px`**, **`rel|dE| = 0.000e+00`**).
 - **`v6.9b s101` (`1M`, `bench_v69_logs/v69b_s101.log`):** Peaked at **`N = 405, c = 7.6, H = 2.9, EYE = 89%, BRN = 45%, FIN = 47%, TOX = 34%, Pr = 12%`** (`2G2M2E2F1T(2H): 26%`, `2G2M2E1B(2H): 23%`, `2G1M2E1J1B(2H): 7%`), finishing at `N = 601, FIN = 82%, s_eye_ko = +0.229`, beating both hand-tuned founders (`s_fswim = -0.652, s_fpred = -0.632`), **`rel|dE| = 1.72 × 10⁻¹⁶`**.
+
+### 17.1 Formal 3-Seed × `2,000,000`-Step Validation (`v6.9.1`)
+Hotfixes added over `v6.9` before full 3-seed validation: capped predator gape boost (`[0.50, 1.25]`, excluding apex `CELL_JAW` from Kleiber discount), lowered `galerkin_rod_pass` tangential armor drag (`0.011 → 0.0045 * arm_pa`, new armor starts `pa = 2`), and added quadratic `O(H²)` upkeep for 3+ stacked brains (`0.25 + 0.35·k²`, eliminating neutral `H = 12` brain spam).
+
+| Metric (`2,000,000` steps, `2×`, `v5_flags = 61`) | Seed `101` (`bench_2m_v691_logs/s101.log`) | Seed `202` (`bench_2m_v691_logs/s202.log`) | Seed `303` (`bench_2m_v691_logs/s303.log`) |
+|---|---:|---:|---:|
+| Survival / `minN` / Final `N` / Max `N` | Extinct `1.4M→1.6M` (Shock #7, `Rf=0%`) / max `590` | **Zero ext.** / `minN = 301` / `N = 765` (max `1,285`) | **Zero ext.** / `minN = 76` / `N = 419` (max `548`) |
+| Generations / Births / Kills | `2,138` (`1.4M`) / `898k` / `676,393` | `2,826` / `2.11M` / **`1,166,840`** | `2,077` / `992k` / `514,213` |
+| `1,440` Cap-Hitting / Peak `c` / Peak `H` | **Never** / `c = 7.7` / `H = 2.9` | **Never** / `c = 3.5` (`8H` shark!) / `H = 2.3` | **Never** / **`c = 9.0`** / **`H = 5.1`** |
+| Peak `AH2` / `Pr` (range) | **`91%`** / `10–25%` (`Ob` up to `7%`) | `57%` / `3–7%` (`Ob` up to `3%`) | **`96%`** / `2–17%` (`Ob` up to `7%`) |
+| **`EYE` / `ARMOR` / `FIN`** (peaks) | **`85%`** / **`37%`** / **`27%`** | `8%` / **`37–63%`** (sustained!) / `6%` | `7%` / **`21%→99%`** / **`36%`** |
+| **`BRAIN` / `TOXIN`** (peaks) | **`43%`** / **`69%`** | `16%` / **`24%`** | **`86%`** / **`76%`** |
+| Notable Evolved Clades | `4G3M(5H):9%`, `2G3M1T(3H):28%`, `2G2M2E1J2A(4H):28%` | `1G2M1A(2H)+1G+1G2M1A1T`, **`2G3M1E5J1A1F(8H):4%`** | `5G2M1T`, `4G2M1A1F`, `3G2M1A1B1T`, `6G2M2B1T` |
+| Adjacent `200k` Shifts (`dir / coex / rev`) | `3 / 3 / 4` (over `0 → 1.4M`) | `1 / 1 / 3` | **`5 / 2 / 3`** (all 5 long spans `> 0`!) |
+| Knockouts & CPG (`s_rec` / `PureCPG → Sens0KO`) | `CPG = 98–100%` through `1.4M` | **`s_rec=+0.180`**, **`s_brn_ko=+0.037`**, `75.9→3.8` (champ `124.0→3.5`) | **`s_rec=+1.431` (record!)**, `216.6→15.6` (champ `579.4→23.6`) |
+| Beats Hand-Tuned Founders (`s_fswim / s_fpred`) | — | **`-0.110 / -0.950`** | **`-0.324 / -1.081`** |
+| Exact Energy Ledger `rel\|dE\|` (`2M` steps) | **`0.000e+00`** | **`9.636 × 10⁻¹⁶`** | **`0.000e+00`** |
+
+- **Key Takeaways:** Zero `1,440` cap-hitting across all 30 checkpoints (`max N = 1,285`, `s303` stayed `296–548`), exact machine-epsilon energy conservation (`0.000e+00` to `9.64e-16`), genuine naked-vs-armored polymorphism (`21–63%`), larger `6–13`-cell `3H–8H` eel/shark body plans, and an all-time record `s_rec = +1.431` on `s303` — with one remaining edge case (`s101` Shock #7 extinction during a brief `Rf = 0%`, `ARM = 1%` unarmored eel phase at `t = 1.4M→1.6M`).
