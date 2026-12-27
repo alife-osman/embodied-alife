@@ -97,11 +97,11 @@ WorldConfig world_default_config(EcologyMode eco, unsigned int seed) {
     c.sw_v5_flags      = V5_RECOMB | V5_BIOMES | V5_TOXIN | V5_SHOCKS | V6_PURE_RFT;
 
     c.inflow_rho       = 1;
-    c.inflow_interval  = (eco >= ECO_E1) ? 44 : 56; // Tuned so even 0%-predation carrying capacity sits cleanly below MAX_ORGS=1440!
+    c.inflow_interval  = (eco >= ECO_E1) ? 32 : 44;
     c.e_build          = 12.0f;
     c.pred_eff         = 0.70f;
-    c.maint_base       = 0.052f; // Kleiber's Law allometric scaling: trims 1G cap below MAX_ORGS=1440 while keeping 1G breakout fast,
-    c.maint_cell       = 0.011f; // while low per-cell marginal cost rewards multicellularity (2H, EYE, BRAIN, obligate predators)!
+    c.maint_base       = 0.038f; // Exact 1G sum (0.038 + 0.025 = 0.063) preserves v6.9.1 primordial breakout,
+    c.maint_cell       = 0.025f; // while keeping even 0%-predation 4-8c carrying capacity cleanly below MAX_ORGS=1440!
     c.copy_cost        = 1.5f;
     c.max_age          = 3600;
     c.seed             = seed ? seed : 20261221u;
@@ -3296,7 +3296,7 @@ static void step_ecology(World *w) {
             if (c->type == CELL_CILIA) cm *= 0.95;
             cell_maint += cm;
         }
-        double kleiber = (body_mass_eq > 4.0) ? fmax(0.68, pow(4.0 / body_mass_eq, 0.22)) : 1.0;
+        double kleiber = (body_mass_eq > 4.0) ? fmax(0.74, pow(4.0 / body_mass_eq, 0.18)) : 1.0;
         double maint = (double)w->cfg.maint_base + cell_maint * kleiber + special_maint;
         o->E -= maint;
         ledger_add_H(w, maint);

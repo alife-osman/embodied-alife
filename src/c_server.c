@@ -235,7 +235,7 @@ static void handle_client(int fd) {
         if (get_query_param(qs, "x1", val, sizeof(val)))     c->sw_X1_exploit    = (atoi(val) != 0);
         if (get_query_param(qs, "orbit", val, sizeof(val))) {
             c->seasonal_blooms = (atoi(val) != 0);
-            c->inflow_interval = c->seasonal_blooms ? 44 : 56;
+            c->inflow_interval = c->seasonal_blooms ? 32 : 44;
         }
         if (get_query_param(qs, "radial", val, sizeof(val))) c->sw_radial_seg    = (atoi(val) != 0);
         if (get_query_param(qs, "gated", val, sizeof(val)))  c->sw_gated_eyes    = (atoi(val) != 0);
