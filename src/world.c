@@ -97,7 +97,7 @@ WorldConfig world_default_config(EcologyMode eco, unsigned int seed) {
     c.sw_v5_flags      = V5_RECOMB | V5_BIOMES | V5_TOXIN | V5_SHOCKS | V6_PURE_RFT;
 
     c.inflow_rho       = 1;
-    c.inflow_interval  = (eco >= ECO_E1) ? 32 : 44;
+    c.inflow_interval  = (eco >= ECO_E1) ? 44 : 56; // Tuned so even 0%-predation carrying capacity sits cleanly below MAX_ORGS=1440!
     c.e_build          = 12.0f;
     c.pred_eff         = 0.70f;
     c.maint_base       = 0.052f; // Kleiber's Law allometric scaling: trims 1G cap below MAX_ORGS=1440 while keeping 1G breakout fast,
@@ -984,7 +984,7 @@ static void kill_organism(World *w, int oi, bool to_sink) {
                 double armor_e = 0.0;
                 for (int k = 0; k < o->n_cells; k++) {
                     const PhysCell *c = &w->cells[o->cell_ids[k]];
-                    if (c->type == CELL_ARMOR) armor_e += (double)w->cfg.e_build * (double)c->mass;
+                    if (c->type == CELL_ARMOR) armor_e += 0.35 * (double)w->cfg.e_build * (double)c->mass;
                 }
                 if (armor_e > 0.0) {
                     int gidx = gy * w->grid_n + gx;
@@ -1139,10 +1139,10 @@ static void step_chemistry(World *w) {
     // while established coral atolls (mat>=4) persist for ~15-30 generations (all -> Heat H, zero detritus subsidy!)
     bool shock_bleach_now = ((w->cfg.sw_v5_flags & V5_SHOCKS) && w->shock_type == SHOCK_BLEACH);
     bool shock_storm_now  = ((w->cfg.sw_v5_flags & V5_SHOCKS) && w->shock_type == SHOCK_STORM);
-    if (w->cfg.sw_niche_struct && ((w->step_count % 120) == 0 || (shock_bleach_now && (w->step_count % 20) == 0))) {
+    if (w->cfg.sw_niche_struct && ((w->step_count % 60) == 0 || (shock_bleach_now && (w->step_count % 15) == 0))) {
         int n_tiles = gn * gn;
         bool use_biomes = (w->cfg.sw_v5_flags & V5_BIOMES) != 0;
-        bool normal_tick = ((w->step_count % 120) == 0);
+        bool normal_tick = ((w->step_count % 60) == 0);
         int bleach_q = w->shock_param & 3;
         float tile_w = w->cfg.W / (float)gn;
         for (int i = 0; i < n_tiles; i++) {
@@ -1151,15 +1151,15 @@ static void step_chemistry(World *w) {
             int gx = i & gmask, gy = i / gn;
             bool in_bleach_q = shock_bleach_now && ((((gx >= gn / 2) ? 1 : 0) | ((gy >= gn / 2) ? 2 : 0)) == bleach_q);
             if (!normal_tick && !in_bleach_q) continue;
-            uint32_t erode_p = in_bleach_q ? 260u
-                             : ((mat <= 3) ? (use_biomes ? 18u : 40u) : (uint32_t)(6 + mat / 2));
+            uint32_t erode_p = in_bleach_q ? 320u
+                             : ((mat <= 3) ? (use_biomes ? 24u : 45u) : (uint32_t)(10 + mat));
             if (use_biomes && !in_bleach_q) {
                 float bw[3];
                 world_biome_at(w->cfg.W, ((float)gx + 0.5f) * tile_w, ((float)gy + 0.5f) * tile_w, bw, NULL, NULL);
-                // Sunlit Shallows shelter reefs (0.55x weathering), while Pelagic Gyre currents scour loose debris (1.20x; +50% in Super-Storm!)
-                float storm_scour = shock_storm_now ? (0.50f * bw[0]) : 0.0f;
-                float w_mult = 1.0f - 0.45f * bw[1] + 0.20f * bw[0] + storm_scour;
-                erode_p = (uint32_t)fmaxf(2.0f, roundf((float)erode_p * w_mult));
+                // Sunlit Shallows shelter reefs gently (0.70x weathering), while Pelagic Gyre currents scour loose debris (1.25x; +60% in Super-Storm!)
+                float storm_scour = shock_storm_now ? (0.60f * bw[0]) : 0.0f;
+                float w_mult = 1.0f - 0.30f * bw[1] + 0.25f * bw[0] + storm_scour;
+                erode_p = (uint32_t)fmaxf(4.0f, roundf((float)erode_p * w_mult));
             }
             if ((xorshift32(&w->rng) & 1023u) < erode_p) {
                 w->matrix[i] = mat - 1;
@@ -2344,11 +2344,12 @@ static void step_physics_and_predation(World *w) {
                                         }
                                     }
                                     double eff_venom = (max_pot > 0) ? (0.35 + 0.18 * (double)max_pot) : 0.0;
-                                    // Physical shelter cover from persistent biofilm/coral reef on victim's tile!
+                                    // Physical shelter cover from persistent biofilm/coral reef (saturating crevice cover, never invincible bunker!)
                                     int vgx = ((int)(vic_c->x * (float)gn / W)) & gmask;
                                     int vgy = ((int)(vic_c->y * (float)gn / W)) & gmask;
+                                    double v_mat = (double)w->matrix[vgy * gn + vgx];
                                     double reef_cover = w->cfg.sw_niche_struct
-                                        ? (0.12 * (double)w->matrix[vgy * gn + vgx]) : 0.0;
+                                        ? (2.65 * v_mat / (v_mat + 14.0)) : 0.0;
                                     // Shared physiological allocation scales bite power by (x_carn)^alpha!
                                     double carn_alloc = org_guild_alloc(w, atk, 64);
                                     double vic_struct = org_struct_energy(w, vic);
@@ -2358,7 +2359,7 @@ static void step_physics_and_predation(World *w) {
                                     double raw_dmg = (18.0 + 22.0 * clampf(bite, 0.0f, 1.0f)) * carn_alloc * gape_mult
                                                    / (1.0 + eff_armor + eff_venom + reef_cover);
                                     double recoil = 0.35 + 0.40 * (double)local_armor + 0.06 * (double)org_armor
-                                                  + 0.85 * reef_cover;
+                                                  + 0.40 * reef_cover;
                                     atk->E -= recoil;
                                     ledger_add_H(w, recoil);
                                     double vic_tot = vic->E + vic_struct;
@@ -2585,7 +2586,7 @@ static void step_physics_and_predation(World *w) {
                                 c->fx += wall_push * (float)(mxm - mxp);
                                 c->fy += wall_push * (float)(mym - myp);
                             }
-                            if (mech == 0 && sub == 0 && c->type == CELL_JAW && o->out[3] > 0.25f && ((w->step_count + oi) % 6) == 0) {
+                            if (mech == 0 && sub == 0 && c->type == CELL_JAW && o->out[3] > 0.25f && ((w->step_count + oi) % 3) == 0) {
                                 w->matrix[gidx] = mat - 1;
                                 ledger_add_H(w, (double)MATRIX_POT);
                                 c->last_act = 1.0f;
@@ -2884,7 +2885,7 @@ static void step_physics_and_predation(World *w) {
                         c->fy += 0.35f * gy_push;
                     }
                     // Coral-cracking jaws: active jaws can mechanically break/tunnel coral walls (0 E rock-eating!)
-                    if (c->type == CELL_JAW && o->out[3] > 0.25f && ((w->step_count + oi) % 6) == 0) {
+                    if (c->type == CELL_JAW && o->out[3] > 0.25f && ((w->step_count + oi) % 3) == 0) {
                         w->matrix[gidx] = mat - 1;
                         ledger_add_H(w, (double)MATRIX_POT);
                         c->last_act = 1.0f;
@@ -3114,7 +3115,11 @@ static void step_ecology(World *w) {
     float W = w->cfg.W;
     int alive_now = 0;
     for (int i = 0; i < w->cfg.max_orgs; i++) if (w->orgs[i].alive) alive_now++;
-    for (int oi = 0; oi < w->cfg.max_orgs; oi++) {
+    // Randomize ecology/reproduction scan start each step so low slot indices never monopolize freed birth slots!
+    int scan_rot = (w->cfg.max_orgs > 0) ? (int)(xorshift32(&w->rng) % (uint32_t)w->cfg.max_orgs) : 0;
+    for (int idx = 0; idx < w->cfg.max_orgs; idx++) {
+        int oi = idx + scan_rot;
+        if (oi >= w->cfg.max_orgs) oi -= w->cfg.max_orgs;
         Organism *o = &w->orgs[oi];
         if (!o->alive) continue;
         o->age++;

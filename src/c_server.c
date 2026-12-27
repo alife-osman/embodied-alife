@@ -235,7 +235,7 @@ static void handle_client(int fd) {
         if (get_query_param(qs, "x1", val, sizeof(val)))     c->sw_X1_exploit    = (atoi(val) != 0);
         if (get_query_param(qs, "orbit", val, sizeof(val))) {
             c->seasonal_blooms = (atoi(val) != 0);
-            c->inflow_interval = c->seasonal_blooms ? 32 : 44;
+            c->inflow_interval = c->seasonal_blooms ? 44 : 56;
         }
         if (get_query_param(qs, "radial", val, sizeof(val))) c->sw_radial_seg    = (atoi(val) != 0);
         if (get_query_param(qs, "gated", val, sizeof(val)))  c->sw_gated_eyes    = (atoi(val) != 0);
@@ -307,22 +307,43 @@ static void handle_client(int fd) {
     if (strcmp(target, "/api/snapshots") == 0) {
         mkdir("snapshots", 0755);
         DIR *d = opendir("snapshots");
-        char resp[8192];
-        size_t pos = 0;
-        pos += (size_t)snprintf(resp + pos, sizeof(resp) - pos, "{\"files\":[");
-        int cnt = 0;
+        typedef struct { char name[128]; time_t mtime; } SnapItem;
+        SnapItem items[256];
+        int n_items = 0;
         if (d) {
             struct dirent *ent;
-            while ((ent = readdir(d)) != NULL) {
+            while ((ent = readdir(d)) != NULL && n_items < 256) {
                 size_t len = strlen(ent->d_name);
-                if (len > 4 && strcmp(ent->d_name + len - 4, ".emb") == 0) {
-                    if (pos + len + 16 < sizeof(resp)) {
-                        pos += (size_t)snprintf(resp + pos, sizeof(resp) - pos, "%s\"%s\"", cnt ? "," : "", ent->d_name);
-                        cnt++;
-                    }
+                if (len > 4 && len < sizeof(items[0].name) && strcmp(ent->d_name + len - 4, ".emb") == 0) {
+                    char fpath[256];
+                    snprintf(fpath, sizeof(fpath), "snapshots/%s", ent->d_name);
+                    struct stat st;
+                    time_t mt = (stat(fpath, &st) == 0) ? st.st_mtime : 0;
+                    memcpy(items[n_items].name, ent->d_name, len + 1);
+                    items[n_items].mtime = mt;
+                    n_items++;
                 }
             }
             closedir(d);
+        }
+        // Sort newest-first by modification time (tie-break reverse alphabetical)
+        for (int a = 0; a < n_items; a++) {
+            for (int b = a + 1; b < n_items; b++) {
+                if (items[b].mtime > items[a].mtime ||
+                    (items[b].mtime == items[a].mtime && strcmp(items[b].name, items[a].name) > 0)) {
+                    SnapItem tmp = items[a]; items[a] = items[b]; items[b] = tmp;
+                }
+            }
+        }
+        int limit = (n_items < 10) ? n_items : 10;
+        char resp[8192];
+        size_t pos = 0;
+        pos += (size_t)snprintf(resp + pos, sizeof(resp) - pos, "{\"sorted\":true,\"files\":[");
+        for (int i = 0; i < limit; i++) {
+            size_t len = strlen(items[i].name);
+            if (pos + len + 16 < sizeof(resp)) {
+                pos += (size_t)snprintf(resp + pos, sizeof(resp) - pos, "%s\"%s\"", i ? "," : "", items[i].name);
+            }
         }
         snprintf(resp + pos, sizeof(resp) - pos, "]}");
         send_response(fd, "200 OK", "application/json", resp, strlen(resp));

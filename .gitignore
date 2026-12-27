@@ -2,6 +2,7 @@
 embodied_server
 test_suite
 bench_1m
+bench_long
 dist_wasm/
 _site/
 bench_500k

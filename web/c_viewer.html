@@ -526,6 +526,7 @@
 
   <div class="section">
     <div class="sec-title">Live CTRNN Brain &amp; Organism Inspector</div>
+    <canvas id="selOrgCanvas" class="mini" width="350" height="74" style="height:74px"></canvas>
     <canvas id="brainCanvas" class="mini" width="350" height="142"></canvas>
     <div class="card" id="orgCard">
       Click any creature to inspect its live C-engine CTRNN brain, enzymes, lineage, and energy budget.
@@ -539,6 +540,8 @@
 
   const canvas = document.getElementById('worldCanvas');
   const ctx = canvas.getContext('2d');
+  const selOrgCanvas = document.getElementById('selOrgCanvas');
+  const soctx = selOrgCanvas.getContext('2d');
   const brainCanvas = document.getElementById('brainCanvas');
   const bctx = brainCanvas.getContext('2d');
   const sparkCanvas = document.getElementById('sparkCanvas');
@@ -902,11 +905,13 @@
     if (drawExtras && ui.spf <= 12) {
       const tr = trails.get(o.id);
       if (tr && tr.length > 2) {
+        const maxJump = W * sc * 0.4;
         for (let ti = 1; ti < tr.length; ti++) {
           const p0 = tr[ti - 1], p1 = tr[ti];
           if (Math.abs(p1[0] - p0[0]) > W * 0.4 || Math.abs(p1[1] - p0[1]) > W * 0.4) continue;
           const [x0, y0] = mapPt(p0[0], p0[1]);
           const [x1, y1] = mapPt(p1[0], p1[1]);
+          if (Math.abs(x1 - x0) > maxJump || Math.abs(y1 - y0) > maxJump) continue;
           const frac = ti / tr.length;
           gCtx.strokeStyle = `hsla(${tagHue}, 74%, 62%, ${(frac * frac * (isSel ? 0.36 : 0.16)).toFixed(3)})`;
           gCtx.lineWidth = Math.max(0.8, (1.1 + 2.8 * frac) * sc * 0.44);
@@ -1173,20 +1178,26 @@
 
     const toScreen = (wx, wy) => [cw * 0.5 + wrapDelta(wx - camX) * scale, ch * 0.5 + wrapDelta(wy - camY) * scale];
 
+    const drawTiledLayer = (layerCanvas) => {
+      for (let ty = -1; ty <= 1; ty++) {
+        const y0 = Math.round(ch * 0.5 + (-camY + ty * W) * scale);
+        const y1 = Math.round(ch * 0.5 + (-camY + (ty + 1) * W) * scale);
+        if (y1 <= 0 || y0 >= ch) continue;
+        for (let tx = -1; tx <= 1; tx++) {
+          const x0 = Math.round(cw * 0.5 + (-camX + tx * W) * scale);
+          const x1 = Math.round(cw * 0.5 + (-camX + (tx + 1) * W) * scale);
+          if (x1 <= 0 || x0 >= cw) continue;
+          ctx.drawImage(layerCanvas, x0, y0, x1 - x0, y1 - y0);
+        }
+      }
+    };
+
     if (ui.chemOpacity > 0.01) {
       ctx.save();
       ctx.globalAlpha = ui.chemOpacity;
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      for (let ty = -1; ty <= 1; ty++) {
-        for (let tx = -1; tx <= 1; tx++) {
-          const sx = cw * 0.5 + (-camX + tx * W) * scale;
-          const sy = ch * 0.5 + (-camY + ty * W) * scale;
-          const sw = W * scale;
-          if (sx + sw < 0 || sx > cw || sy + sw < 0 || sy > ch) continue;
-          ctx.drawImage(chemCanvas, sx, sy, sw, sw);
-        }
-      }
+      drawTiledLayer(chemCanvas);
       ctx.restore();
 
       const pulse = 0.5 + 0.5 * Math.sin(state.stepCount * 0.025);
@@ -1225,15 +1236,7 @@
       ctx.globalAlpha = ui.reefOpacity;
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      for (let ty = -1; ty <= 1; ty++) {
-        for (let tx = -1; tx <= 1; tx++) {
-          const sx = cw * 0.5 + (-camX + tx * W) * scale;
-          const sy = ch * 0.5 + (-camY + ty * W) * scale;
-          const sw = W * scale;
-          if (sx + sw < 0 || sx > cw || sy + sw < 0 || sy > ch) continue;
-          ctx.drawImage(reefCanvas, sx, sy, sw, sw);
-        }
-      }
+      drawTiledLayer(reefCanvas);
       ctx.restore();
     }
 
@@ -1241,15 +1244,7 @@
       ctx.save();
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      for (let ty = -1; ty <= 1; ty++) {
-        for (let tx = -1; tx <= 1; tx++) {
-          const sx = cw * 0.5 + (-camX + tx * W) * scale;
-          const sy = ch * 0.5 + (-camY + ty * W) * scale;
-          const sw = W * scale;
-          if (sx + sw < 0 || sx > cw || sy + sw < 0 || sy > ch) continue;
-          ctx.drawImage(toxinCanvas, sx, sy, sw, sw);
-        }
-      }
+      drawTiledLayer(toxinCanvas);
       ctx.restore();
     }
 
@@ -1325,7 +1320,30 @@
     renderBrainAndInspector(sel);
   }
 
+  function renderOrganismPortrait(cv, tctx, o, maxScale) {
+    tctx.fillStyle = '#050910'; tctx.fillRect(0, 0, cv.width, cv.height);
+    if (!o || o.cells.length === 0) {
+      tctx.fillStyle = '#607690'; tctx.font = '10.5px monospace';
+      tctx.fillText('Click any creature to preview its live body plan', 18, cv.height * 0.54);
+      return;
+    }
+    const r0 = o.cells[0], cosH = Math.cos(-o.heading), sinH = Math.sin(-o.heading);
+    let minX = 0, maxX = 0, minY = 0, maxY = 0;
+    const rel = o.cells.map(c => {
+      const dx = wrapDelta(c.x - r0.x), dy = wrapDelta(c.y - r0.y);
+      const rx = dx * cosH - dy * sinH, ry = dx * sinH + dy * cosH;
+      if (rx < minX) minX = rx; if (rx > maxX) maxX = rx; if (ry < minY) minY = ry; if (ry > maxY) maxY = ry;
+      return [rx, ry];
+    });
+    const sc = Math.min((cv.width - 18) / Math.max(22, maxX - minX + 20), (cv.height - 10) / Math.max(18, maxY - minY + 16), maxScale);
+    const cxM = 0.5 * (minX + maxX), cyM = 0.5 * (minY + maxY);
+    const fakeOrg = { ...o, heading: 0, cells: o.cells.map((c, k) => ({ ...c, x: W * 0.5 + rel[k][0] - cxM, y: W * 0.5 + rel[k][1] - cyM })) };
+    tctx.lineCap = 'round'; tctx.lineJoin = 'round';
+    drawOrganismBody(tctx, fakeOrg, (wx, wy) => [cv.width * 0.5 + wrapDelta(wx - W * 0.5) * sc, cv.height * 0.5 + wrapDelta(wy - W * 0.5) * sc], sc, false, false, ui.gutColors);
+  }
+
   function renderBrainAndInspector(sel) {
+    renderOrganismPortrait(selOrgCanvas, soctx, sel, 2.35);
     const bw = brainCanvas.width, bh = brainCanvas.height;
     bctx.fillStyle = '#060b12'; bctx.fillRect(0, 0, bw, bh);
     if (!sel || !state.selBrain) {
@@ -1796,21 +1814,7 @@
       slot.orgId = o.id;
       slot.bodyHash = sp.hash;
       slot.card.classList.toggle('sel', o.id === selectedId);
-      const cv = slot.cv, tctx = slot.tctx;
-      tctx.fillStyle = '#050910'; tctx.fillRect(0, 0, cv.width, cv.height);
-      const r0 = o.cells[0], cosH = Math.cos(-o.heading), sinH = Math.sin(-o.heading);
-      let minX = 0, maxX = 0, minY = 0, maxY = 0;
-      const rel = o.cells.map(c => {
-        const dx = wrapDelta(c.x - r0.x), dy = wrapDelta(c.y - r0.y);
-        const rx = dx * cosH - dy * sinH, ry = dx * sinH + dy * cosH;
-        if (rx < minX) minX = rx; if (rx > maxX) maxX = rx; if (ry < minY) minY = ry; if (ry > maxY) maxY = ry;
-        return [rx, ry];
-      });
-      const sc = Math.min((cv.width - 14) / Math.max(20, maxX - minX + 18), (cv.height - 8) / Math.max(16, maxY - minY + 14), 1.55);
-      const cxM = 0.5 * (minX + maxX), cyM = 0.5 * (minY + maxY);
-      const fakeOrg = { ...o, heading: 0, cells: o.cells.map((c, k) => ({ ...c, x: W * 0.5 + rel[k][0] - cxM, y: W * 0.5 + rel[k][1] - cyM })) };
-      tctx.lineCap = 'round'; tctx.lineJoin = 'round';
-      drawOrganismBody(tctx, fakeOrg, (wx, wy) => [cv.width * 0.5 + wrapDelta(wx - W * 0.5) * sc, cv.height * 0.5 + wrapDelta(wy - W * 0.5) * sc], sc, false, false, true);
+      renderOrganismPortrait(slot.cv, slot.tctx, o, 1.55);
       const counts = [0,0,0,0,0,0,0,0,0];
       for (const c of o.cells) counts[c.type]++;
       const comp = counts.map((v, i) => v > 0 ? `${v}${CELL_NAMES[i][0]}` : '').filter(Boolean).join(' ');
@@ -1946,7 +1950,8 @@
     fetch('/api/snapshots').then(r => r.json()).then(d => {
       const sel = document.getElementById('snapSelect');
       const prev = selectName || sel.value;
-      const files = (d && Array.isArray(d.files)) ? d.files.slice().sort().reverse() : [];
+      const raw = (d && Array.isArray(d.files)) ? d.files : [];
+      const files = (d && d.sorted ? raw : raw.slice().sort().reverse()).slice(0, 10);
       sel.innerHTML = files.length
         ? files.map(f => `<option value="${f}">${f}</option>`).join('')
         : '<option value="">(no snapshots)</option>';

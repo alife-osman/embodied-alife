@@ -80,7 +80,7 @@ WASM_EXPORT void wasm_config(const char *key, double val) {
     else if (strcmp(key, "b2") == 0)      c->sw_B2_depletable = (iv != 0);
     else if (strcmp(key, "b3") == 0)      c->sw_B3_crossfeed  = (iv != 0);
     else if (strcmp(key, "x1") == 0)      c->sw_X1_exploit    = (iv != 0);
-    else if (strcmp(key, "orbit") == 0)   { c->seasonal_blooms = (iv != 0); c->inflow_interval = c->seasonal_blooms ? 32 : 44; }
+    else if (strcmp(key, "orbit") == 0)   { c->seasonal_blooms = (iv != 0); c->inflow_interval = c->seasonal_blooms ? 44 : 56; }
     else if (strcmp(key, "radial") == 0)  c->sw_radial_seg    = (iv != 0);
     else if (strcmp(key, "gated") == 0)   c->sw_gated_eyes    = (iv != 0);
     else if (strcmp(key, "niche") == 0)   c->sw_niche_struct  = (iv != 0);
