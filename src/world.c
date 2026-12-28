@@ -100,8 +100,8 @@ WorldConfig world_default_config(EcologyMode eco, unsigned int seed) {
     c.inflow_interval  = (eco >= ECO_E1) ? 32 : 44;
     c.e_build          = 12.0f;
     c.pred_eff         = 0.70f;
-    c.maint_base       = 0.038f; // Exact 1G sum (0.038 + 0.025 = 0.063) preserves v6.9.1 primordial breakout,
-    c.maint_cell       = 0.025f; // while keeping even 0%-predation 4-8c carrying capacity cleanly below MAX_ORGS=1440!
+    c.maint_base       = 0.050f; // Exact 1G sum (0.050 + 0.013 = 0.063) keeps 1G->1G1M(+24%) Cambrian breakout <200k,
+    c.maint_cell       = 0.013f; // while active hinge ATP work below keeps adult carrying capacity cleanly below MAX_ORGS=1440!
     c.copy_cost        = 1.5f;
     c.max_age          = 3600;
     c.seed             = seed ? seed : 20261221u;
@@ -2775,7 +2775,7 @@ static void step_physics_and_predation(World *w) {
 
                     if (hg->muscle_out >= 0) {
                         double mech_p = fmax(0.0, (double)(torque * phi_dot));
-                        work_cost += (1.8e-4 * mech_p + 0.016 * fabs((double)a_cmd)) * (double)dt_work;
+                        work_cost += (4.5e-4 * mech_p + 0.10 * fabs((double)a_cmd)) * (double)dt_work;
                     }
                 }
 
