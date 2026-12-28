@@ -1,8 +1,8 @@
-# `embodied-alife` — Pure-Physics Embodied Artificial Life Engine (v6.9.1)
+# `embodied-alife` — Pure-Physics Embodied Artificial Life Engine (v6.9.3)
 
 A fast, strictly energy-conserving 2D embodied artificial life simulator written in pure C11 (`-O3`, zero external dependencies) with both a native HTTP viewer and a standalone WebAssembly (WASM) browser build.
 
-Starting from motionless single-cell protocells (`1G`), organisms evolve de novo into articulated multicellular swimmers, undulating `3H–5H` eels, armored reef builders, venomous grazers, multi-jawed apex sharks, and creatures with two-layer nervous systems — all governed by **100% pure-physics Galerkin slender-rod hydrodynamics**, **exact `int64` chemistry**, and a **machine-epsilon Kahan energy ledger (`0.000e+00` to `< 10⁻¹⁵` over 2,000,000 steps)**.
+Starting from motionless single-cell protocells (`1G`), organisms evolve de novo into articulated multicellular swimmers, undulating `3H–5H` eels, armored reef builders, venomous grazers, multi-jawed apex sharks, and creatures with two-layer nervous systems — all governed by **100% pure-physics Galerkin slender-rod hydrodynamics**, **exact `int64` chemistry**, and a **machine-epsilon Kahan energy ledger (`0.000e+00` to `< 1.5 × 10⁻¹⁵` over 10,000,000 steps)**.
 
 > **Run live in your browser (WebAssembly, zero install):** [`https://alife-osman.github.io/embodied-alife/`](https://alife-osman.github.io/embodied-alife/)  
 > *(Pass `?seed=101` to replay a deterministic seed directly in WASM!)*
@@ -11,7 +11,7 @@ Starting from motionless single-cell protocells (`1G`), organisms evolve de novo
 
 ## Key Scientific & Emergent Highlights
 
-All verified from blind `1G` primordial protocells across multi-million-step headless benchmarks ([`BENCHMARK_2M.md`](BENCHMARK_2M.md)):
+All verified from blind `1G` primordial protocells across multi-million-step headless benchmarks ([`BENCHMARK_2M.md`](BENCHMARK_2M.md), 50M-step campaign in [`BENCHMARK_10M.md`](BENCHMARK_10M.md)):
 
 - **Zero-Exploit Pure-Physics Locomotion (`V6_PURE_RFT`):**
   - Strang-split symmetric implicit Galerkin Resistive Force Theory (RFT) with **exact Purcell Scallop Theorem** (`1H = 1.0–1.46 px`), **exact `u = 0` stillness** (`0.0 px`), and **`dt/2 = 0.52%`** numerical convergence — zero artificial sculling thrusters, zero global clocks.
@@ -25,8 +25,11 @@ All verified from blind `1G` primordial protocells across multi-million-step hea
   - **Positional Armor & Coral Reefs (`CELL_ARMOR`):** Evolvable plate thickness (`pa = 1..8`, visually rendered from sleek pale-gold scales to beveled bronze plate), strongly positional bite defense (`2.35×` direct plate vs `0.18×` flank), per-cell reef-abrasion shelter, and calcified Coral Shelf reef construction (`ARM` polymorphism `21–63%`).
   - **Nematocyst Venom & Allelopathy (`CELL_TOXIN`):** Spiky aposematic stingers inflicting pre-bite jaw mitigation + Newton-3rd-law recoil (`+0.957` causal venom Δ) plus kin-immune chemical turf-warfare plumes.
   - **6-Tier Cross-Feeding & Size-Structured Predation:** Full conserved `C0 → C1 → C2 → C3 → C4 → C5 → C6` redox cascade, Kleiber's Law (`M^0.78`) metabolic allometry, size-structured gape predation, and `6–13`-cell evolved predators (`3H–8H` kraken & armored sharks).
-- **Exact Conservation (`rel|dE| < 10⁻¹⁵`):**
-  - Every joule of nutrient inflow `I`, metabolic/mechanical heat `H`, senescence/washout sink `S`, chemical potential, reef matrix, toxin plume, and structural/metabolic biomass `E` is tracked with Kahan-compensated summation (`0.000e+00` to `9.64 × 10⁻¹⁶` over `2,000,000` steps and `2.1M` births).
+- **50-Million-Step Open-Endedness & Red-Queen Campaign (`BENCHMARK_10M.md`):**
+  - Across five completed `10M`-step runs (`3 × v6.9.1` + `2 × v6.9.3`, `G = 6,675 → 10,265` generations), ecosystems show **non-saturating clade novelty** (up to **`104` unique `>= 3%` clades**, `+2` to `+15` new clades in `8M–10M`), **non-transitive time-shift reversals** (up to `5/10` adjacent `1M` epochs), and **causally load-bearing brains and eyes at `10M+` steps** (`cont645` `s_brn_ko = +0.784` at `10.65M` with `SELF = +0.004`; `s703` de novo `s_eye_ko = +0.349` at `10.0M` on `c = 9.1, H = 4.1, EYE 98%, BRN 98%, FIN 97%` swimmers).
+  - **`v6.9.3` Living Reefs & Cap-Free Carrying Capacity:** Randomized birth-slot scan order, faster reef weathering/coral-cracking jaws, and `1G`-neutral Kleiber `M^0.82` upkeep (`maint_base=0.038, maint_cell=0.025`) cut armored-reef lock-in population in half (`1,243–1,337 → 607–663`), more than doubled sustained predation (`3.1–5.4% → 8.5–9.5%`), and kept both surviving `10M` runs cleanly below the `1,440` hard cap at every checkpoint.
+- **Exact Conservation (`rel|dE| < 1.5 × 10⁻¹⁵`):**
+  - Every joule of nutrient inflow `I`, metabolic/mechanical heat `H`, senescence/washout sink `S`, chemical potential, reef matrix, toxin plume, and structural/metabolic biomass `E` is tracked with Kahan-compensated summation (`0.000e+00` to `1.42 × 10⁻¹⁵` over `10,000,000` steps and `8.09M` births).
 
 ---
 
@@ -46,7 +49,7 @@ Compiles `embodied_server` (`-O3`), starts the local streaming server on `http:/
 ```
 
 **Viewer features:**
-- **Inspector & Live Neural Net:** Click any creature to inspect its body plan, enzymes, armor plate thicknesses (`Arm 4+6`), jaw specificity, lineage, energy budget, and live CTRNN weights/activations (`Pr, cΣ, eΔ, eΣ, tΔ, tΣ, En, Pn, 1, Rf, dΣ → H0, H1, H2, Jw, Sc, St, Ci, Rd`); toggle **Follow** to track it.
+- **Inspector, Live Creature Portrait & Neural Net:** Click any creature to inspect its live animated close-up portrait, body plan, enzymes, armor plate thicknesses (`Arm 4+6`), jaw specificity, lineage, energy budget, and live CTRNN weights/activations (`Pr, cΣ, eΔ, eΣ, tΔ, tΣ, En, Pn, 1, Rf, dΣ → H0, H1, H2, Jw, Sc, St, Ci, Rd`); toggle **Follow** to track it.
 - **Real-Time Ecological Plots:** Population/biomass, Lotka-Volterra **Phase** space, and cumulative top-clade **Muller** diagram.
 - **Interactive Controls:** Toggle ecology, biomes, recombination, toxins, shocks, mutation, radial/segment duplication, separate **Nutrient Clouds** & **Coral Reefs** opacity sliders, and live shock buttons (`⚡ Storm` / `🌋 Upwell` / `🪸 Bleach` / `Calm`); save/load bit-exact `v1–v4` `.emb` snapshots.
 
@@ -98,8 +101,8 @@ Logs population/organ trajectories, evolved fin `(span, stiffness)`, adjacent & 
 - [`src/wasm_bridge.c`](src/wasm_bridge.c) — Emscripten WebAssembly bridge powering GitHub Pages.
 - [`web/c_viewer.html`](web/c_viewer.html) — Live HTML5 Canvas renderer, organism/CTRNN inspector, and ecological telemetry dashboard.
 - [`src/test_suite.c`](src/test_suite.c) — 10/10 physics, conservation, and snapshot regression suite.
-- [`src/bench_1m.c`](src/bench_1m.c) — Multi-million-step benchmark, time-shift competition matrix, and neural knockout suite.
+- [`src/bench_1m.c`](src/bench_1m.c) & [`src/bench_long.c`](src/bench_long.c) — `2M`- and `10M`-step evolutionary benchmark harnesses, 11-epoch time-shift competition matrices, and causal neural/organ knockout suites.
 - [`run_c_viewer.sh`](run_c_viewer.sh) & [`Makefile`](Makefile) — Native build and launch scripts.
 - [`DESIGN.md`](DESIGN.md) — Core physics, chemistry, and CTRNN specification.
-- [`BENCHMARK_2M.md`](BENCHMARK_2M.md) & [`REPORT_V5_FACTORIAL.md`](REPORT_V5_FACTORIAL.md) — Complete `v1 → v6.9.1` evolutionary benchmark logs, forensic creature dossiers, and `32M`-step factorial report.
+- [`BENCHMARK_10M.md`](BENCHMARK_10M.md), [`BENCHMARK_2M.md`](BENCHMARK_2M.md) & [`REPORT_V5_FACTORIAL.md`](REPORT_V5_FACTORIAL.md) — `50M`-step (`v6.9.1` / `v6.9.3`) open-endedness campaign, `v1 → v6.9.1` evolutionary benchmark logs, forensic creature dossiers, and `32M`-step factorial report.
 - [`TODO.md`](TODO.md) — Completed milestones and future open-endedness frontiers.
