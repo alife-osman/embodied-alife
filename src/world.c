@@ -545,17 +545,27 @@ static bool org_grow_next_cell(World *w, int oi, bool free_growth) {
 // =========================================================================
 // Lifecycle & Seeding
 // =========================================================================
-// Smooth torus-periodic 3-biome ocean topography:
-//   out_w[0] = Pelagic Current Gyre (~40%): laminar divergence-free advection currents
-//   out_w[1] = Sunlit Reef Shallows (~35%): calm, clear optics, slower coral weathering
-//   out_w[2] = Murky Abyssal Trench (~25%): calm, 0.35x eye range, slower C6 carrion washout
+// Smooth torus-periodic 3-biome multiharmonic archipelago topography (v6.9.5, k=1..3):
+//   out_w[0] = Pelagic Current Gyre (~48%): contour-aligned strait jets (divergence-free curl)
+//   out_w[1] = Sunlit Coral Archipelago (~28%): 5 winding reef islands/ridges, clear optics, slower weathering
+//   out_w[2] = Murky Abyssal Basins (~24%): 4 calm dark deep pockets, 0.35x eye range, slower C6 carrion washout
 void world_biome_at(float W, float x, float y, float out_w[3], float *out_vx, float *out_vy) {
     float invW = 6.28318530718f / W;
     float u = x * invW;
     float v = y * invW;
-    float su = sinf(u), cu = cosf(u);
-    float sv = sinf(v), cv = cosf(v);
-    float z = 0.60f * su + 0.45f * cv + 0.25f * (su * cv - cu * sv);
+    float a1 = u + 0.3f;
+    float a2 = 2.0f * u - v + 0.5f;
+    float a3 = u + 2.0f * v - 0.4f;
+    float a4 = 3.0f * u + v + 1.1f;
+    float a5 = 2.0f * u - 3.0f * v + 0.2f;
+    float a6 = 3.0f * u - 2.0f * v - 0.8f;
+    float z_raw = 0.20f * sinf(a1)
+                + 0.38f * sinf(a2)
+                + 0.34f * cosf(a3)
+                + 0.32f * sinf(a4)
+                + 0.28f * cosf(a5)
+                + 0.18f * sinf(a6);
+    float z = 1.106f * z_raw; // Matched std(z) = 0.56 -> preserves ~28% Shallows / ~48% Gyre / ~24% Abyss split
     float w_reef  = clampf((z - 0.10f) / 0.45f, 0.0f, 1.0f);
     float w_abyss = clampf((-z - 0.20f) / 0.45f, 0.0f, 1.0f);
     float w_gyre  = clampf(1.0f - w_reef - w_abyss, 0.0f, 1.0f);
@@ -563,9 +573,16 @@ void world_biome_at(float W, float x, float y, float out_w[3], float *out_vx, fl
     if (s > 1e-6f) { w_gyre /= s; w_reef /= s; w_abyss /= s; }
     if (out_w) { out_w[0] = w_gyre; out_w[1] = w_reef; out_w[2] = w_abyss; }
     if (out_vx && out_vy) {
-        // Divergence-free gyre curl of psi = cos(u)*cos(v): (-dpsi/dv, +dpsi/du)
-        *out_vx =  0.38f * w_gyre * (cu * sv);
-        *out_vy = -0.38f * w_gyre * (su * cv);
+        // Contour-aligned divergence-free strait jets: curl of psi = 0.65*z + 0.35*cos(u)*cos(v)
+        float dz_du = 0.20f * cosf(a1) + 0.76f * cosf(a2) - 0.34f * sinf(a3)
+                    + 0.96f * cosf(a4) - 0.56f * sinf(a5) + 0.54f * cosf(a6);
+        float dz_dv = -0.38f * cosf(a2) - 0.68f * sinf(a3)
+                    + 0.32f * cosf(a4) + 0.84f * sinf(a5) - 0.36f * cosf(a6);
+        float su = sinf(u), cu = cosf(u), sv = sinf(v), cv = cosf(v);
+        float dpsi_du = 0.65f * 1.106f * dz_du - 0.35f * su * cv;
+        float dpsi_dv = 0.65f * 1.106f * dz_dv - 0.35f * cu * sv;
+        *out_vx = -0.19f * w_gyre * dpsi_dv;
+        *out_vy =  0.19f * w_gyre * dpsi_du;
     }
 }
 
@@ -611,6 +628,33 @@ int world_island_state(const World *w, int ix, int iy, float *out_wx, float *out
         *out_wy = fmodf((float)((by + oy) & gmask) + half_p, (float)gn) * (w->cfg.W / (float)gn);
     }
     return state;
+}
+
+// Solid-rock nutrient shadowing (v6.9.5 spur-and-groove coral atolls):
+// Deflects inflow off dense calcified reef rock (mat >= 12) onto the nearest exposed coral rim/surge channel,
+// starving buried reef interiors so they hollow out into navigable caves & ringed lagoons (exact I ledger!).
+static inline void deposit_chem_shadowed(World *w, int chem, int gx, int gy, int64_t amount, bool record_ledger) {
+    int gn = w->grid_n, gmask = gn - 1;
+    int idx = gy * gn + gx;
+    if (w->cfg.sw_niche_struct && w->matrix[idx] >= 12) {
+        int best_idx = -1;
+        int64_t best_mat = w->matrix[idx];
+        static const int ox[8] = { -1, 1, 0, 0, -2, 2, 0, 0 };
+        static const int oy[8] = { 0, 0, -1, 1, 0, 0, -2, 2 };
+        for (int k = 0; k < 8; k++) {
+            int nx = (gx + ox[k]) & gmask;
+            int ny = (gy + oy[k]) & gmask;
+            int ni = ny * gn + nx;
+            if (w->matrix[ni] < best_mat) {
+                best_mat = w->matrix[ni];
+                best_idx = ni;
+            }
+        }
+        if (best_idx < 0 || best_mat >= 12) return; // Buried solid-rock interior shadowed from inflow!
+        idx = best_idx;
+    }
+    w->chem[chem][idx] += amount;
+    if (record_ledger) w->ledger.I += (double)(amount * CHEM_POT[chem]);
 }
 
 static void apply_patch_inflow(World *w, bool record_ledger) {
@@ -666,7 +710,6 @@ static void apply_patch_inflow(World *w, bool record_ledger) {
                 bool is_upw = (shock_upwell && !is_cradle && ((wx_i & 1) != 0) && ((wy_i & 1) != 0));
                 int used_chem = is_upw ? upwell_chem : chem_idx;
                 if (is_upw) wrho *= 2;
-                int64_t used_pot = CHEM_POT[used_chem];
                 if (shock_bleach && !is_cradle) {
                     int wq = ((wx_i >= side_w / 2) ? 1 : 0) | ((wy_i >= side_w / 2) ? 2 : 0);
                     if (wq == bleach_q)            wrho = rho;
@@ -676,8 +719,7 @@ static void apply_patch_inflow(World *w, bool record_ledger) {
                     int gy = (by + dy) & gmask;
                     for (int dx = 0; dx < wsize; dx++) {
                         int gx = (bx + dx) & gmask;
-                        w->chem[used_chem][gy * gn + gx] += wrho;
-                        if (record_ledger) w->ledger.I += (double)(wrho * used_pot);
+                        deposit_chem_shadowed(w, used_chem, gx, gy, wrho, record_ledger);
                     }
                 }
             }
@@ -718,13 +760,11 @@ static void apply_patch_inflow(World *w, bool record_ledger) {
                 }
             }
             int used_chem = (shock_upwell && (p_idx != 0)) ? upwell_chem : chem_idx;
-            int64_t used_pot = CHEM_POT[used_chem];
             for (int dy = 0; dy < psize; dy++) {
                 int gy = (by + dy + oy) & gmask;
                 for (int dx = 0; dx < psize; dx++) {
                     int gx = (bx + dx + ox) & gmask;
-                    w->chem[used_chem][gy * gn + gx] += island_rho;
-                    if (record_ledger) w->ledger.I += (double)(island_rho * used_pot);
+                    deposit_chem_shadowed(w, used_chem, gx, gy, island_rho, record_ledger);
                 }
             }
             p_idx++;
@@ -1059,27 +1099,33 @@ static void step_chemistry(World *w) {
                     ledger_add_S(w, (double)(out * pot));
                     c -= out;
                 }
-                // Persistent Biofilm/Coral Niche Construction: secreted matrix slows lateral diffusion (retains local metabolites without faking washout!)
-                if (w->cfg.sw_niche_struct) {
-                    int64_t mat = w->matrix[idx];
-                    if (mat > 0 && (int)(xorshift32(&w->rng) % (uint32_t)(mat + 18)) < (int)mat) continue;
+                // Persistent Biofilm/Coral Niche Construction (v6.9.5 spur-and-groove rim trapping):
+                // Living coral rims (mat 1..10) trap diffusing metabolites, whereas dense solid rock (mat>=12) shadows inflow!
+                int64_t cur_mat = w->cfg.sw_niche_struct ? w->matrix[idx] : 0;
+                if (cur_mat > 0 && cur_mat < 16) {
+                    int64_t eff_m = (cur_mat <= 10) ? cur_mat : (16 - cur_mat);
+                    if (eff_m > 0 && (int)(xorshift32(&w->rng) % (uint32_t)(eff_m + 18)) < (int)eff_m) continue;
                 }
                 int64_t base = c >> 4;
                 int xm = (x - 1) & gmask, xp = (x + 1) & gmask;
+                int nb4[4] = { row + xm, row + xp, rym + x, ryp + x };
                 if (base > 0) {
-                    T[idx] -= 4 * base;
-                    T[row + xm] += base;
-                    T[row + xp] += base;
-                    T[rym + x]  += base;
-                    T[ryp + x]  += base;
+                    for (int d = 0; d < 4; d++) {
+                        int ni = nb4[d];
+                        // Open/rim fluid does not diffuse into dense solid rock (mat>=12) -> channels flow around coral walls!
+                        if (w->cfg.sw_niche_struct && cur_mat < 12 && w->matrix[ni] >= 12) continue;
+                        T[idx] -= base;
+                        T[ni]  += base;
+                    }
                 }
                 int rem = (int)(c & 15);
                 if (rem > 0 && (int)(xorshift32(&w->rng) & 15u) < rem) {
                     int d = (int)(xorshift32(&w->rng) & 3u);
-                    int ni = (d == 0) ? (row + xm) : (d == 1) ? (row + xp)
-                           : (d == 2) ? (rym + x)  : (ryp + x);
-                    T[idx] -= 1;
-                    T[ni]  += 1;
+                    int ni = nb4[d];
+                    if (!(w->cfg.sw_niche_struct && cur_mat < 12 && w->matrix[ni] >= 12)) {
+                        T[idx] -= 1;
+                        T[ni]  += 1;
+                    }
                 }
             }
         }
@@ -2356,7 +2402,27 @@ static void step_physics_and_predation(World *w) {
                                     double atk_m = org_struct_energy(w, atk) / (double)w->cfg.e_build;
                                     double vic_m = vic_struct / (double)w->cfg.e_build;
                                     double gape_mult = (double)clampf((float)pow(atk_m / fmax(1.0, vic_m), 0.38), 0.50f, 1.25f);
-                                    double raw_dmg = (18.0 + 22.0 * clampf(bite, 0.0f, 1.0f)) * carn_alloc * gape_mult
+                                    // Physical Brain Vulnerability & Emergent Skull Shielding (v6.9.5, from C-F-L ORG_GANGLION):
+                                    // Direct bites to an unshielded CELL_BRAIN deal 1.45x critical damage & concuss h[2..H-1];
+                                    // tucking CELL_BRAIN adjacent to a CELL_ARMOR plate (<13 px) acts as a cranial skull shield!
+                                    double brain_vuln = 1.0;
+                                    if (vic_c->type == CELL_BRAIN) {
+                                        bool skull_shield = false;
+                                        for (int vk = 0; vk < vic->n_cells; vk++) {
+                                            const PhysCell *vc = &w->cells[vic->cell_ids[vk]];
+                                            if (vc->type != CELL_ARMOR) continue;
+                                            float sdx = wrap_delta(vc->x - vic_c->x, W);
+                                            float sdy = wrap_delta(vc->y - vic_c->y, W);
+                                            if (sdx * sdx + sdy * sdy <= 169.0f) { skull_shield = true; break; }
+                                        }
+                                        if (!skull_shield) {
+                                            brain_vuln = 1.45;
+                                            for (int hh = 2; hh < vic->g.n_hidden; hh++) vic->h[hh] *= 0.25f;
+                                        } else {
+                                            for (int hh = 2; hh < vic->g.n_hidden; hh++) vic->h[hh] *= 0.85f;
+                                        }
+                                    }
+                                    double raw_dmg = (18.0 + 22.0 * clampf(bite, 0.0f, 1.0f)) * carn_alloc * gape_mult * brain_vuln
                                                    / (1.0 + eff_armor + eff_venom + reef_cover);
                                     double recoil = 0.35 + 0.40 * (double)local_armor + 0.06 * (double)org_armor
                                                   + 0.40 * reef_cover;

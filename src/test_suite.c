@@ -236,8 +236,8 @@ static int test6_niche_construction(void) {
         memset(w->chem, 0, sizeof(w->chem));
         if (trial == 1) {
             int gn = w->grid_n;
-            int gx = (int)(327.0f * (float)gn / cfg.W) & (gn - 1);
-            int gy = (int)(320.0f * (float)gn / cfg.W) & (gn - 1);
+            int gx = (int)(325.0f * (float)gn / cfg.W) & (gn - 1);
+            int gy = (int)(325.0f * (float)gn / cfg.W) & (gn - 1);
             w->matrix[gy * gn + gx] = MATRIX_MAX;
         }
         w->ledger.initial_energy = world_energy_matrix(w);
@@ -247,8 +247,8 @@ static int test6_niche_construction(void) {
         atk.n_hidden = 1; atk.tau[0] = 1.0f; atk.b_out[3] = 2.0f; atk.theta_rep = 9999.0f;
         vic.n_nodes = 1; vic.nodes[0] = (BlueprintNode){ -1, CELL_GUT, 0, 0, 1, 0.0f, 9.0f };
         vic.n_hidden = 1; vic.tau[0] = 1.0f; vic.surface_tag = 0x2Au; vic.theta_rep = 9999.0f;
-        int sa = world_spawn_org(w, &atk, 320.0f, 320.0f, 0.0f, 100.0, 0, 0, 0, true);
-        int sv = world_spawn_org(w, &vic, 326.5f, 320.0f, 0.0f, 100.0, 0, 0, 0, true);
+        int sa = world_spawn_org(w, &atk, 320.0f, 325.0f, 0.0f, 100.0, 0, 0, 0, true);
+        int sv = world_spawn_org(w, &vic, 326.5f, 325.0f, 0.0f, 100.0, 0, 0, 0, true);
         (void)sa;
         for (int t = 0; t < 2; t++) {
             world_step(w);

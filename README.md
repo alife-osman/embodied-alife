@@ -1,4 +1,4 @@
-# `embodied-alife` — Pure-Physics Embodied Artificial Life Engine (v6.9.3)
+# `embodied-alife` — Pure-Physics Embodied Artificial Life Engine (v6.9.5)
 
 A fast, strictly energy-conserving 2D embodied artificial life simulator written in pure C11 (`-O3`, zero external dependencies) with both a native HTTP viewer and a standalone WebAssembly (WASM) browser build.
 
@@ -27,7 +27,7 @@ All verified from blind `1G` primordial protocells across multi-million-step hea
   - **6-Tier Cross-Feeding & Size-Structured Predation:** Full conserved `C0 → C1 → C2 → C3 → C4 → C5 → C6` redox cascade, Kleiber's Law (`M^0.78`) metabolic allometry, size-structured gape predation, and `6–13`-cell evolved predators (`3H–8H` kraken & armored sharks).
 - **50-Million-Step Open-Endedness & Red-Queen Campaign (`BENCHMARK_10M.md`):**
   - Across five completed `10M`-step runs (`3 × v6.9.1` + `2 × v6.9.3`, `G = 6,675 → 10,265` generations), ecosystems show **non-saturating clade novelty** (up to **`104` unique `>= 3%` clades**, `+2` to `+15` new clades in `8M–10M`), **non-transitive time-shift reversals** (up to `5/10` adjacent `1M` epochs), and **causally load-bearing brains and eyes at `10M+` steps** (`cont645` `s_brn_ko = +0.784` at `10.65M` with `SELF = +0.004`; `s703` de novo `s_eye_ko = +0.349` at `10.0M` on `c = 9.1, H = 4.1, EYE 98%, BRN 98%, FIN 97%` swimmers).
-  - **`v6.9.3` Living Reefs & Cap-Free Carrying Capacity:** Randomized birth-slot scan order, faster reef weathering/coral-cracking jaws, and `1G`-neutral Kleiber `M^0.82` upkeep (`maint_base=0.038, maint_cell=0.025`) cut armored-reef lock-in population in half (`1,243–1,337 → 607–663`), more than doubled sustained predation (`3.1–5.4% → 8.5–9.5%`), and kept both surviving `10M` runs cleanly below the `1,440` hard cap at every checkpoint.
+  - **`v6.9.3–v6.9.5` Living Coral Atolls, Archipelago Straits & Cranial Brains:** Randomized birth-slot scan order, faster reef weathering + coral-cracking jaws, active hinge ATP work cost (`maint_base=0.050, maint_cell=0.013`) keeping both `< 200k` Cambrian breakouts and cap-free carrying capacity (`N ≈ 1,095` even at `Pr = 0%`), **`k = 1..3` multiharmonic archipelago topography** with contour-aligned strait jets, **solid-rock nutrient shadowing** (rim-only trapping that hollows thick coral slabs into ringed atolls & surge channels), and **physical `CELL_BRAIN` bite vulnerability** mitigated by adjacent `CELL_ARMOR` cranial shielding.
 - **Exact Conservation (`rel|dE| < 1.5 × 10⁻¹⁵`):**
   - Every joule of nutrient inflow `I`, metabolic/mechanical heat `H`, senescence/washout sink `S`, chemical potential, reef matrix, toxin plume, and structural/metabolic biomass `E` is tracked with Kahan-compensated summation (`0.000e+00` to `1.42 × 10⁻¹⁵` over `10,000,000` steps and `8.09M` births).
 
